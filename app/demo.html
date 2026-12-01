@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>虹小蜜 · 竞品攻防智囊</title>
+    <link rel="stylesheet" href="css/demo.css">
+</head>
+<body>
+
+<!-- ========== HERO BANNER ========== -->
+<div class="banner">
+    <div class="banner-inner">
+        <div class="top-nav-axis">
+            <div class="left-info-column">
+                <div class="brand-lockup">
+                    <img class="brand-logo-img" src="assets/brand-logo.png" alt="虹小蜜">
+                    <span class="slogan-position">— 智能终端 AI 销售策略助手 —</span>
+                </div>
+            </div>
+            <div class="banner-auth">
+                <button class="banner-auth-btn" id="loginBtn" type="button" onclick="openLoginModal()">登录</button>
+                <button class="banner-avatar" id="avatarBtn" type="button" aria-label="账号信息" onclick="openAccountModal()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#6aa0d6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="7" r="4"/>
+                        <path d="M5.5 21c0-4 2.9-7 6.5-7s6.5 3 6.5 7"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <h1 class="slogan-value">AI洞察 · 策略驱动 · 业绩增长</h1>
+    </div>
+</div>
+
+<!-- ========== TAB: HOME ========== -->
+<div class="tab-view active" id="tabHome">
+    <div class="page">
+        <!-- Section 1: Product Selection -->
+        <div class="glass">
+            <div class="sec-hd"><div class="sec-num">1</div><div class="sec-label">选择对比产品</div></div>
+            <div class="prod-row">
+                <div class="prod-card ours" id="ourCard" onclick="openPicker('ours')">
+                    <div class="pc-tag">我方产品</div>
+                    <div class="pc-name" id="ourName">请选择</div>
+                    <div class="pc-sub" id="ourSub">点击选择我方主推型号</div>
+                    <div class="pc-arrow">›</div>
+                </div>
+                <div class="vs-circle">VS</div>
+                <div class="prod-card theirs" id="theirCard" onclick="openPicker('theirs')">
+                    <div class="pc-tag">竞品</div>
+                    <div class="pc-name" id="theirName">请选择</div>
+                    <div class="pc-sub" id="theirSub">点击选择竞品型号</div>
+                    <div class="pc-arrow">›</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2: Scenario -->
+        <div class="glass">
+            <div class="sec-hd"><div class="sec-num">2</div><div class="sec-label">顾客场景</div></div>
+            <div class="chips-wrap" id="chips">
+                <div class="chip active" data-s="general" onclick="pickChip(this)">综合对比</div>
+                <div class="chip" data-s="movie" onclick="pickChip(this)">家庭影院</div>
+                <div class="chip" data-s="sports" onclick="pickChip(this)">体育赛事</div>
+                <div class="chip" data-s="gaming" onclick="pickChip(this)">主机游戏</div>
+                <div class="chip" data-s="daily" onclick="pickChip(this)">日常家用</div>
+                <div class="chip" data-s="decor" onclick="pickChip(this)">壁画装饰</div>
+            </div>
+        </div>
+
+        <!-- Section 3: Knowledge Base -->
+        <div class="glass">
+            <div class="sec-hd">
+                <div class="sec-num">3</div>
+                <div class="sec-label">知识库增强</div>
+                <div class="kb-badge">AI融合</div>
+            </div>
+            <div class="kb-body">
+                <div class="kb-upload-area" id="kbUploadArea" onclick="document.getElementById('kbFileInput').click()">
+                    <input type="file" id="kbFileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" style="display:none" onchange="handleKbFile(this.files)">
+                    <div class="kb-upload-icon">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#6aa0d6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                    </div>
+                    <div class="kb-upload-text">上传产品资料 / 竞品文档</div>
+                    <div class="kb-upload-hint">支持 PDF、图片、Word 格式，生成策略时自动融合引用</div>
+                </div>
+                <div class="kb-link-row">
+                    <input type="text" class="kb-link-input" id="kbLinkInput" placeholder="粘贴京东商品链接，AI自动解析参数...">
+                    <button class="kb-link-btn" type="button" onclick="handleKbLink()">解析</button>
+                </div>
+                <div class="kb-items" id="kbItems"></div>
+                <div class="kb-status" id="kbStatus"></div>
+            </div>
+        </div>
+
+        <!-- Generate Button -->
+        <div class="gen-wrap">
+            <button class="gen-btn" id="genBtn" type="button" onclick="generate()">生成攻防策略</button>
+        </div>
+
+        <!-- Results -->
+        <div class="result" id="result"></div>
+
+        <div class="disclaimer">本工具为 AI 销售策略助手可交互前端原型，内置产品参数与销售方法论均为示例数据，仅供功能演示参考。</div>
+    </div>
+</div>
+
+<!-- ========== TAB: QUICK CARDS & FAVORITES ========== -->
+<div class="tab-view" id="tabCards">
+    <div class="page tab-page">
+        <div class="glass">
+            <div class="sec-hd">
+                <div class="sec-num cards-ico">⚡</div>
+                <div class="sec-label">竞品速查与收藏</div>
+            </div>
+            <div class="sec-desc">提前看好、记在脑子里；也可以随时翻看收藏的高转化话术。</div>
+            <div class="seg-tabs">
+                <button class="seg-tab active" id="subTabQuick" type="button" onclick="switchCardSubTab('quick')">竞品速查卡</button>
+                <button class="seg-tab" id="subTabFav" type="button" onclick="switchCardSubTab('fav')">收藏话术 (<span id="favCountBadge">0</span>)</button>
+            </div>
+        </div>
+
+        <div id="quickCardPanel">
+            <div id="quickCardList" class="qcard-list"></div>
+            <div class="gen-wrap">
+                <button class="gen-btn compact" id="genQcardBtn" type="button" onclick="regenerateQuickCards()">生成我的主推竞品速查卡</button>
+            </div>
+        </div>
+
+        <div id="favPanel" style="display:none">
+            <div id="favList" class="qcard-list"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ========== TAB: BRIEFING ========== -->
+<div class="tab-view" id="tabBrief">
+    <div class="page tab-page">
+        <div class="glass" id="briefCard">
+            <div class="sec-hd">
+                <div class="sec-num brief-ico">☀</div>
+                <div class="sec-label">今日班前简报</div>
+            </div>
+            <div id="briefContent" class="brief-wrap"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ========== TAB: REVIEW ========== -->
+<div class="tab-view" id="tabReview">
+    <div class="page tab-page">
+        <div class="glass">
+            <div class="sec-hd">
+                <div class="sec-num review-ico">📝</div>
+                <div class="sec-label">实战复盘</div>
+            </div>
+            <div class="sec-desc">记录今天用了哪些话术与成交关键，持续沉淀自己的高胜率经验库。</div>
+        </div>
+        <div id="reviewList" class="review-list"></div>
+        <div class="gen-wrap">
+            <button class="gen-btn compact" type="button" onclick="openReviewModal()">+ 添加今日复盘</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== BOTTOM TAB BAR ========== -->
+<div class="tab-bar" id="tabBar">
+    <div class="tab-bar-inner">
+        <div class="tab-indicator" id="tabIndicator"></div>
+        <div class="tab-item active" data-tab="Home" onclick="switchTab('Home', this)">
+            <svg class="icon-filled" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+            <svg class="icon-outline" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>首页</span>
+        </div>
+        <div class="tab-item" data-tab="Cards" onclick="switchTab('Cards', this)">
+            <svg class="icon-filled" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><rect x="8" y="19" width="8" height="2" rx="1"/><rect x="11" y="16" width="2" height="3"/></svg>
+            <svg class="icon-outline" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>速查卡</span>
+        </div>
+        <div class="tab-item" data-tab="Brief" onclick="switchTab('Brief', this)">
+            <svg class="icon-filled" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6" opacity="0.3"/><rect x="7" y="12" width="10" height="2" rx="0.5" fill="#fff"/><rect x="7" y="16" width="10" height="2" rx="0.5" fill="#fff"/></svg>
+            <svg class="icon-outline" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>简报</span>
+        </div>
+        <div class="tab-item" data-tab="Review" onclick="switchTab('Review', this)">
+            <svg class="icon-filled" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/><path d="M15 5l3 3"/></svg>
+            <svg class="icon-outline" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            <span>复盘</span>
+        </div>
+    </div>
+</div>
+
+<!-- ========== PRODUCT PICKER MODAL ========== -->
+<div class="modal-bg" id="pickerModal">
+    <div class="modal-sheet">
+        <div class="kb-handle"></div>
+        <div class="m-head">
+            <div class="m-title"><span id="pickerTitle">选择产品</span><span class="m-cnt" id="pickerCnt"></span></div>
+            <button class="m-close" type="button" onclick="closePicker()">完成</button>
+        </div>
+        <div class="m-search">
+            <input id="pickerSearch" type="text" placeholder="搜索型号/尺寸/价格，或输入“Q70S对比E8S”..." oninput="filterPicker(this.value)">
+            <button class="m-search-send" type="button" onclick="parseSearchInput()" title="智能识别型号">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"/>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+            </button>
+        </div>
+        <div class="m-filters" id="pickerFilters"></div>
+        <div class="m-list" id="pickerList"></div>
+    </div>
+</div>
+
+<!-- ========== REVIEW ADD MODAL ========== -->
+<div class="modal-bg" id="reviewModal">
+    <div class="modal-sheet">
+        <div class="kb-handle"></div>
+        <div class="m-head">
+            <div class="m-title">添加今日复盘</div>
+            <button class="m-close" type="button" onclick="closeReviewModal()">取消</button>
+        </div>
+        <div class="review-form-body">
+            <div>
+                <div class="form-label">本单结果</div>
+                <div class="seg-row">
+                    <button type="button" class="seg-opt win active" data-res="win" onclick="pickReviewResult(this)">赢单成交</button>
+                    <button type="button" class="seg-opt lose" data-res="lose" onclick="pickReviewResult(this)">待改进 / 流失</button>
+                </div>
+            </div>
+            <div>
+                <div class="form-label">复盘标签</div>
+                <div class="tag-chips" id="reviewTagChips">
+                    <button type="button" class="tag-chip active" onclick="pickReviewTag(this)">临门一脚</button>
+                    <button type="button" class="tag-chip" onclick="pickReviewTag(this)">异议处理</button>
+                    <button type="button" class="tag-chip" onclick="pickReviewTag(this)">演示技巧</button>
+                    <button type="button" class="tag-chip" onclick="pickReviewTag(this)">竞品攻防</button>
+                    <button type="button" class="tag-chip" onclick="pickReviewTag(this)">实战经验</button>
+                </div>
+            </div>
+            <div>
+                <div class="form-label">实战话术与复盘总结</div>
+                <textarea id="reviewScriptInput" class="form-textarea" placeholder="例如：顾客纠结竞品更便宜，用价值分解法算10年每天差价，加上实机亮度对比成功锁单..."></textarea>
+            </div>
+            <button type="button" class="gen-btn compact" onclick="submitReviewEntry()">保存复盘记录</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== LOGIN MODAL ========== -->
+<div class="login-overlay" id="loginModal">
+    <div class="login-box">
+        <button class="login-close" type="button" onclick="closeLoginModal()">✕</button>
+        <div class="login-title">登录虹小蜜</div>
+        <div class="login-sub">销售竞争策略，触手可及</div>
+        <div class="login-tabs">
+            <button type="button" class="login-tab active" onclick="switchLoginTab(this,'phone')">手机号登录</button>
+            <button type="button" class="login-tab" onclick="switchLoginTab(this,'emp')">工号登录</button>
+        </div>
+        <div class="login-form active" id="loginPhone">
+            <input class="login-input" id="phoneInput" type="tel" maxlength="11" placeholder="请输入11位手机号" inputmode="numeric">
+            <div class="login-sms-row">
+                <input class="login-input" id="smsInput" type="text" maxlength="6" placeholder="验证码（演示输入任意4位）" inputmode="numeric">
+                <button class="login-sms-btn" id="smsBtn" type="button" onclick="sendSms()">获取验证码</button>
+            </div>
+            <button class="login-submit" type="button" onclick="doLogin('phone')">登录</button>
+        </div>
+        <div class="login-form" id="loginEmp">
+            <input class="login-input" id="empInput" type="text" placeholder="请输入演示工号（任意输入）">
+            <button class="login-submit" type="button" onclick="doLogin('emp')">登录</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== ACCOUNT MODAL ========== -->
+<div class="login-overlay" id="accountModal">
+    <div class="login-box">
+        <button class="login-close" type="button" onclick="closeAccountModal()">✕</button>
+        <div class="login-title">当前账号</div>
+        <div class="login-sub">虹小蜜 · AI 销售策略助手</div>
+        <div class="account-meta" id="accountMeta"></div>
+        <button class="login-submit secondary" type="button" onclick="doLogout()">退出登录</button>
+    </div>
+</div>
+
+<!-- ========== ALERT MODAL ========== -->
+<div class="alert-overlay" id="alertModal">
+    <div class="alert-box">
+        <div class="alert-icon" id="alertIcon"></div>
+        <div class="alert-msg" id="alertMsg"></div>
+        <button class="alert-btn" type="button" onclick="closeAlert()">知道了</button>
+    </div>
+</div>
+
+<!-- ========== WELCOME OVERLAY ========== -->
+<div class="welcome-overlay" id="welcomeOverlay" onclick="closeWelcome()">
+    <div class="welcome-box" onclick="event.stopPropagation()">
+        <div class="welcome-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#34C759" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6L9 17l-5-5"/>
+            </svg>
+        </div>
+        <div class="welcome-msg">欢迎回来</div>
+        <div class="welcome-msg">虹小蜜助你高效成单</div>
+    </div>
+</div>
+
+<!-- ========== TOAST ========== -->
+<div class="toast" id="toast"></div>
+
+<script src="js/data.js"></script>
+<script src="js/strategy.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

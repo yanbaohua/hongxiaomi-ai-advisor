@@ -1,0 +1,26 @@
+# 仅推送纯净前端演示工程，以下本地目录与内部展示文件不入库
+/assets/
+/docs/
+/presentations/
+/app/qrcode/
+/app/value-desktop.html
+/app/ai-architecture.html
+
+# macOS & Office temp files
+.DS_Store
+._*
+~$*
+
+# Node & Python artifacts
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.local
+
+# Logs & caches
+*.log
+.playwright-cli/
+.codex-work/

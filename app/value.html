@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>虹小蜜 · 价值一图流</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    background: #0D0D14;
+    color: #fff;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    width: 100vw;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: linear-gradient(180deg, #0F0F1A 0%, #141428 40%, #0D0D1A 100%);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+
+  /* Subtle texture */
+  .page::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+
+  /* Glow effects */
+  .glow-top {
+    position: absolute;
+    top: -80px; left: 50%;
+    transform: translateX(-50%);
+    width: 300px; height: 200px;
+    background: radial-gradient(ellipse, rgba(230,0,18,0.18) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .glow-mid {
+    position: absolute;
+    top: 35%; left: 50%;
+    transform: translateX(-50%);
+    width: 250px; height: 250px;
+    background: radial-gradient(circle, rgba(230,0,18,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* Top nav bar */
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 0;
+    position: relative;
+    z-index: 3;
+  }
+
+  .top-link {
+    font-size: 11px;
+    color: rgba(255,255,255,0.65);
+    text-decoration: none;
+    padding: 5px 12px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .top-link.primary {
+    color: #fff;
+    background: rgba(230,0,18,0.22);
+    border-color: rgba(230,0,18,0.4);
+    font-weight: 600;
+  }
+
+  /* === HEADER === */
+  .header {
+    padding: 12px 20px 0;
+    text-align: center;
+    position: relative;
+    z-index: 2;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+
+  .brand-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, #E60012, #FF3B4A);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 900;
+    color: #fff;
+    box-shadow: 0 4px 16px rgba(230,0,18,0.4);
+    flex-shrink: 0;
+  }
+
+  .brand-name {
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 3px;
+  }
+
+  .brand-sub {
+    font-size: 10px;
+    color: rgba(255,255,255,0.35);
+    letter-spacing: 2px;
+    margin-top: 2px;
+  }
+
+  .tagline {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+    padding: 6px 16px;
+    font-size: 11px;
+    color: rgba(255,255,255,0.6);
+  }
+
+  .tagline .dot {
+    width: 5px; height: 5px;
+    background: #E60012;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* === CENTER HUB === */
+  .hub-section {
+    display: flex;
+    justify-content: center;
+    padding: 24px 0 8px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .hub-outer {
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(230,0,18,0.18), rgba(230,0,18,0.04));
+    border: 1.5px solid rgba(230,0,18,0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  .hub-outer::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+    border-radius: 50%;
+    border: 1px solid rgba(230,0,18,0.08);
+  }
+
+  .hub-inner {
+    width: 88px; height: 88px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #E60012, #B8000E);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 30px rgba(230,0,18,0.45);
+  }
+
+  .hub-inner .icon { font-size: 24px; }
+  .hub-inner .name { font-size: 16px; font-weight: 900; letter-spacing: 2px; margin-top: 2px; }
+
+  /* Connector dots */
+  .connectors {
+    display: flex;
+    justify-content: center;
+    gap: 80px;
+    padding: 4px 0;
+    position: relative;
+    z-index: 2;
+  }
+
+  .conn-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    position: relative;
+  }
+
+  .conn-dot::before {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 20px; height: 1px;
+  }
+
+  .conn-dot.red { background: #FF4757; }
+  .conn-dot.blue { background: #5B9FFF; }
+
+  /* === VALUE CARDS === */
+  .cards {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 8px 14px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 16px;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .card-icon {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  .card-role {
+    font-size: 9px;
+    color: rgba(255,255,255,0.35);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  .card-label {
+    font-size: 16px;
+    font-weight: 800;
+    margin-top: 1px;
+  }
+
+  .card-desc {
+    font-size: 11px;
+    color: rgba(255,255,255,0.5);
+    line-height: 1.7;
+    flex: 1;
+  }
+
+  .card-desc strong {
+    color: rgba(255,255,255,0.85);
+    font-weight: 600;
+  }
+
+  .card-metric {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .metric-num {
+    font-size: 20px;
+    font-weight: 900;
+  }
+
+  .metric-lbl {
+    font-size: 9px;
+    color: rgba(255,255,255,0.35);
+  }
+
+  /* Card specific colors */
+  .card-sales .card-icon { background: rgba(255,71,87,0.12); }
+  .card-sales .card-label { color: #FF6B7A; }
+  .card-sales .metric-num { color: #FF4757; }
+  .card-sales { border-color: rgba(255,71,87,0.12); }
+
+  .card-mgmt .card-icon { background: rgba(91,159,255,0.12); }
+  .card-mgmt .card-label { color: #7AB4FF; }
+  .card-mgmt .metric-num { color: #5B9FFF; }
+  .card-mgmt { border-color: rgba(91,159,255,0.12); }
+
+  .card-prod .card-icon { background: rgba(255,179,64,0.12); }
+  .card-prod .card-label { color: #FFC966; }
+  .card-prod .metric-num { color: #FFB340; }
+  .card-prod { border-color: rgba(255,179,64,0.12); }
+
+  .card-dealer .card-icon { background: rgba(93,217,122,0.12); }
+  .card-dealer .card-label { color: #7AE895; }
+  .card-dealer .metric-num { color: #5DD97A; }
+  .card-dealer { border-color: rgba(93,217,122,0.12); }
+
+  /* === BOTTOM VISION === */
+  .vision {
+    margin: 8px 14px 0;
+    padding: 14px 16px;
+    background: linear-gradient(135deg, rgba(230,0,18,0.08), rgba(255,193,7,0.06));
+    border: 1px solid rgba(255,193,7,0.12);
+    border-radius: 14px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .vision-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .vision-badge {
+    font-size: 9px;
+    color: rgba(255,193,7,0.6);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .vision-flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .vision-from {
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+    background: rgba(255,255,255,0.04);
+    padding: 5px 12px;
+    border-radius: 8px;
+  }
+
+  .vision-arrow {
+    color: rgba(255,193,7,0.5);
+    font-size: 18px;
+  }
+
+  .vision-to {
+    font-size: 13px;
+    font-weight: 700;
+    color: #FFC107;
+    background: rgba(255,193,7,0.1);
+    padding: 5px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,193,7,0.2);
+  }
+
+  .vision-bottom {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .vision-rev-label {
+    font-size: 10px;
+    color: rgba(255,255,255,0.35);
+  }
+
+  .vision-rev-num {
+    font-size: 18px;
+    font-weight: 900;
+    color: #FFC107;
+  }
+
+  /* === FOOTER === */
+  .footer {
+    text-align: center;
+    padding: 12px 20px 16px;
+    font-size: 9px;
+    color: rgba(255,255,255,0.2);
+    letter-spacing: 0.5px;
+    position: relative;
+    z-index: 2;
+  }
+
+  /* Safe area for notched phones */
+  @supports (padding-bottom: env(safe-area-inset-bottom)) {
+    .footer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="glow-top"></div>
+  <div class="glow-mid"></div>
+
+  <!-- Top Quick Nav -->
+  <div class="top-bar">
+    <a class="top-link" href="index.html">‹ 返回入口</a>
+    <a class="top-link primary" href="demo.html">体验 Demo ›</a>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="brand-row">
+      <div class="brand-icon">蜜</div>
+      <div class="brand-name">虹小蜜</div>
+    </div>
+    <div class="brand-sub">AI COMPETITIVE BATTLE ADVISOR</div>
+    <div class="tagline">
+      <span class="dot"></span>
+      竞品作战参谋 · 一部手机 · 3秒出策略
+    </div>
+  </div>
+
+  <!-- Center Hub -->
+  <div class="hub-section">
+    <div class="hub-outer">
+      <div class="hub-inner">
+        <div class="icon">🎯</div>
+        <div class="name">虹小蜜</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connector dots -->
+  <div class="connectors">
+    <div class="conn-dot red"></div>
+    <div class="conn-dot blue"></div>
+  </div>
+
+  <!-- 4 Value Cards -->
+  <div class="cards">
+    <!-- Sales -->
+    <div class="card card-sales">
+      <div class="card-head">
+        <div class="card-icon">🔰</div>
+        <div>
+          <div class="card-role">一线销售</div>
+          <div class="card-label">是「武器」</div>
+        </div>
+      </div>
+      <div class="card-desc">
+        面对顾客现场对比竞品？<br>
+        <strong>3秒生成攻防话术</strong><br>
+        新人也能从容应对专业提问
+      </div>
+      <div class="card-metric">
+        <span class="metric-num">秒级</span>
+        <span class="metric-lbl">策略与话术响应</span>
+      </div>
+    </div>
+
+    <!-- Management -->
+    <div class="card card-mgmt">
+      <div class="card-head">
+        <div class="card-icon">📊</div>
+        <div>
+          <div class="card-role">运营管理</div>
+          <div class="card-label">是「数据」</div>
+        </div>
+      </div>
+      <div class="card-desc">
+        哪款机型最常被拿来对比？<br>
+        <strong>竞争态势实时可视化</strong><br>
+        培训与策略调整有据可依
+      </div>
+      <div class="card-metric">
+        <span class="metric-num">全链路</span>
+        <span class="metric-lbl">复盘数据可沉淀</span>
+      </div>
+    </div>
+
+    <!-- Product Dept -->
+    <div class="card card-prod">
+      <div class="card-head">
+        <div class="card-icon">🔬</div>
+        <div>
+          <div class="card-role">产品规划</div>
+          <div class="card-label">是「情报」</div>
+        </div>
+      </div>
+      <div class="card-desc">
+        市场卖点变了？新品上市了？<br>
+        <strong>一线反馈自动汇聚</strong><br>
+        反哺产品定义与卖点迭代
+      </div>
+      <div class="card-metric">
+        <span class="metric-num">实时</span>
+        <span class="metric-lbl">市场动态感知</span>
+      </div>
+    </div>
+
+    <!-- Dealers -->
+    <div class="card card-dealer">
+      <div class="card-head">
+        <div class="card-icon">💰</div>
+        <div>
+          <div class="card-role">渠道伙伴</div>
+          <div class="card-label">是「提效」</div>
+        </div>
+      </div>
+      <div class="card-desc">
+        缩短新人上手周期<br>
+        <strong>助力门店提升转化效率</strong><br>
+        轻量化部署、扫码即用
+      </div>
+      <div class="card-metric">
+        <span class="metric-num">零门槛</span>
+        <span class="metric-lbl">移动端即开即用</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vision Bar -->
+  <div class="vision">
+    <div class="vision-top">
+      <span class="vision-badge">演进方向</span>
+    </div>
+    <div class="vision-flow">
+      <span class="vision-from">前端交互原型</span>
+      <span class="vision-arrow">→</span>
+      <span class="vision-to">通用 AI 销售赋能平台</span>
+    </div>
+    <div class="vision-bottom">
+      <span class="vision-rev-label">技术路径</span>
+      <span class="vision-rev-num">大模型 + RAG 知识库</span>
+    </div>
+  </div>
+
+  <div class="footer">
+    AI Sales Strategy Assistant · 功能价值概览
+  </div>
+</div>
+</body>
+</html>

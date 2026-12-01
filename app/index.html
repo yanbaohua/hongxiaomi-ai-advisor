@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>虹小蜜 · 竞品作战参谋</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    background: #0D0D14;
+    color: #fff;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 24px;
+    position: relative;
+  }
+
+  .page::before {
+    content: '';
+    position: absolute;
+    top: -80px; left: 50%;
+    transform: translateX(-50%);
+    width: 350px; height: 280px;
+    background: radial-gradient(ellipse, rgba(230,0,18,0.15) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .hub-icon {
+    width: 80px; height: 80px;
+    background: linear-gradient(135deg, #E60012, #B8000E);
+    border-radius: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    font-weight: 900;
+    color: #fff;
+    box-shadow: 0 8px 40px rgba(230,0,18,0.4);
+    margin-bottom: 20px;
+  }
+
+  .title {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    margin-bottom: 6px;
+  }
+
+  .subtitle {
+    font-size: 14px;
+    color: rgba(255,255,255,0.4);
+    letter-spacing: 1px;
+    margin-bottom: 40px;
+  }
+
+  .links {
+    width: 100%;
+    max-width: 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .link-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 20px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    text-decoration: none;
+    color: #fff;
+    transition: all 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .link-card:active {
+    background: rgba(255,255,255,0.08);
+    border-color: rgba(230,0,18,0.3);
+    transform: scale(0.98);
+  }
+
+  .link-icon {
+    width: 48px; height: 48px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+
+  .link-card:first-child .link-icon {
+    background: linear-gradient(135deg, rgba(230,0,18,0.2), rgba(230,0,18,0.05));
+  }
+
+  .link-card:last-child .link-icon {
+    background: linear-gradient(135deg, rgba(255,193,7,0.2), rgba(255,193,7,0.05));
+  }
+
+  .link-text h3 {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 3px;
+  }
+
+  .link-text p {
+    font-size: 11px;
+    color: rgba(255,255,255,0.4);
+    line-height: 1.4;
+  }
+
+  .link-arrow {
+    margin-left: auto;
+    color: rgba(255,255,255,0.2);
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+
+  .footer {
+    position: absolute;
+    bottom: 20px;
+    font-size: 10px;
+    color: rgba(255,255,255,0.15);
+    letter-spacing: 0.5px;
+    text-align: center;
+  }
+
+  @supports (padding-bottom: env(safe-area-inset-bottom)) {
+    .footer { bottom: calc(20px + env(safe-area-inset-bottom)); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="hub-icon">蜜</div>
+  <div class="title">虹小蜜</div>
+  <div class="subtitle">AI 销售策略助手 · 竞品对比与话术赋能</div>
+
+  <div class="links">
+    <a href="demo.html" class="link-card">
+      <div class="link-icon">🎯</div>
+      <div class="link-text">
+        <h3>体验 Demo</h3>
+        <p>高保真可交互原型，完整功能体验</p>
+      </div>
+      <div class="link-arrow">›</div>
+    </a>
+
+    <a href="value.html" class="link-card">
+      <div class="link-icon">📊</div>
+      <div class="link-text">
+        <h3>功能价值概览</h3>
+        <p>30秒了解 AI 销售策略助手的核心价值</p>
+      </div>
+      <div class="link-arrow">›</div>
+    </a>
+  </div>
+
+  <div class="footer">AI Sales Strategy Assistant · 前端交互原型</div>
+</div>
+</body>
+</html>
