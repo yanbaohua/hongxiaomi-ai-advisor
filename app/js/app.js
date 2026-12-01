@@ -17,8 +17,9 @@
         scene: 'general',
         ourKey: null,
         theirKey: null,
+        selectedSize: null,
         pickerSide: null,
-        activeFilters: { brand: new Set(), size: new Set(), year: new Set() },
+        activeFilters: { brand: new Set(), size: new Set(), year: new Set(), price: new Set() },
         kbItems: [],
         kbSeq: 0,
         cardSubTab: 'quick',
@@ -27,8 +28,20 @@
         user: null,
         reviews: [],
         favorites: [],
-        stats: { generatedCount: 0 }
+        stats: { generatedCount: 0 },
+        lastStrategyData: null,
+        aiMessages: [],
+        aiLatestText: '',
+        aiStreaming: false,
+        aiTempStyle: 'consultant'
     };
+
+    const PRICE_BUCKETS = [
+        { id: 'p_low', label: '3千内', min: 0, max: 3000 },
+        { id: 'p_mid', label: '3k-6k', min: 3000, max: 6000 },
+        { id: 'p_high', label: '6k-1w', min: 6000, max: 10000 },
+        { id: 'p_flag', label: '1万+', min: 10000, max: Infinity }
+    ];
 
     let smsTimer = null;
     let welcomeTimer = null;
@@ -55,7 +68,32 @@
         }
     }
 
+    function applyBrandConfig() {
+        const cfg = HXM.BRAND_CONFIG || {};
+        const setTxt = (id, val) => { const el = document.getElementById(id); if (el && val) el.textContent = val; };
+        setTxt('sloganPosition', cfg.sloganPosition);
+        setTxt('ourSub', state.ourKey ? null : cfg.ourPlaceholderSub);
+        setTxt('disclaimerText', cfg.disclaimer);
+        setTxt('accountSub', cfg.accountSub);
+        setTxt('welcomeLine2', cfg.welcomeLine2);
+        setTxt('empTabBtn', cfg.empLoginLabel);
+        const empInput = document.getElementById('empInput');
+        if (empInput && cfg.empPlaceholder) empInput.placeholder = cfg.empPlaceholder;
+        const searchInput = document.getElementById('pickerSearch');
+        if (searchInput && cfg.searchPlaceholder) searchInput.placeholder = cfg.searchPlaceholder;
+        updateCatalogPill();
+    }
+
+    function updateCatalogPill() {
+        const btn = document.getElementById('catalogPillBtn');
+        if (!btn) return;
+        const total = HXM.PRODUCTS.length;
+        const brands = new Set(HXM.PRODUCTS.map(p => p.brand)).size;
+        btn.textContent = `产品库 ${brands}品牌·${total}款`;
+    }
+
     function initPersistedState() {
+        if (HXM.CatalogManager) HXM.CatalogManager.syncMergedCatalog();
         state.user = loadJSON(STORAGE_KEYS.USER, null);
         const savedReviews = loadJSON(STORAGE_KEYS.REVIEWS, null);
         state.reviews = Array.isArray(savedReviews)
@@ -68,8 +106,118 @@
             ? savedStats
             : { generatedCount: 12 };
 
+        applyBrandConfig();
         syncAuthUI();
         updateFavCountBadge();
+        syncAiStatusBadge();
+        if (HXM.AI) {
+            HXM.AI.probeLocalProxy().then(() => syncAiStatusBadge());
+        }
+    }
+
+    function syncAiStatusBadge() {
+        const dot = document.getElementById('aiStatusDot');
+        const txt = document.getElementById('aiStatusText');
+        if (!dot || !txt || !HXM.AI) return;
+        const ready = HXM.AI.isReady();
+        dot.classList.toggle('ready', ready);
+        txt.textContent = ready ? 'AI 已就绪' : 'AI 引擎';
+    }
+
+    /* ========== AI SETTINGS MODAL ========== */
+    const AI_PRESETS = {
+        deepseek: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
+        qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+        doubao: { baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-1-5-pro-32k-250115' }
+    };
+
+    function openAiModal() {
+        if (!HXM.AI) return;
+        const cfg = HXM.AI.loadConfig();
+        document.getElementById('aiEnabledToggle').checked = cfg.enabled !== false;
+        document.getElementById('aiApiKeyInput').value = cfg.apiKey || '';
+        document.getElementById('aiBaseUrlInput').value = cfg.baseUrl || AI_PRESETS.deepseek.baseUrl;
+        document.getElementById('aiModelInput').value = cfg.model || AI_PRESETS.deepseek.model;
+        state.aiTempStyle = cfg.style || 'consultant';
+        document.querySelectorAll('#aiStyleChips .tag-chip').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.style === state.aiTempStyle);
+        });
+        const hintEl = document.getElementById('aiProxyHint');
+        if (hintEl) {
+            hintEl.textContent = HXM.AI.isServerProxyReady()
+                ? '✓ 已检测到本地 server.py 服务端 API Key，可直接启用'
+                : '未配置 Key 时自动使用本地极速规则引擎（Key 仅保存在你的浏览器）';
+        }
+        document.getElementById('aiModal').classList.add('show');
+        syncBodyScrollLock();
+    }
+
+    function closeAiModal() {
+        document.getElementById('aiModal').classList.remove('show');
+        syncBodyScrollLock();
+    }
+
+    function applyAiPreset(name, el) {
+        const preset = AI_PRESETS[name];
+        if (!preset) return;
+        document.getElementById('aiBaseUrlInput').value = preset.baseUrl;
+        document.getElementById('aiModelInput').value = preset.model;
+        el.parentElement.querySelectorAll('.tag-chip').forEach(b => b.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    function pickAiStyle(el) {
+        state.aiTempStyle = el.dataset.style || 'consultant';
+        document.querySelectorAll('#aiStyleChips .tag-chip').forEach(b => b.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    function collectAiModalConfig() {
+        return {
+            enabled: document.getElementById('aiEnabledToggle').checked,
+            apiKey: document.getElementById('aiApiKeyInput').value.trim(),
+            baseUrl: document.getElementById('aiBaseUrlInput').value.trim() || AI_PRESETS.deepseek.baseUrl,
+            model: document.getElementById('aiModelInput').value.trim() || AI_PRESETS.deepseek.model,
+            style: state.aiTempStyle
+        };
+    }
+
+    function saveAiSettings() {
+        if (!HXM.AI) return;
+        const cfg = HXM.AI.saveConfig(collectAiModalConfig());
+        syncAiStatusBadge();
+        closeAiModal();
+        showToast(HXM.AI.isReady() ? `AI 深度引擎已启用 (${cfg.model})` : '已保存，当前使用离线规则引擎');
+        // 如果当前已有对比结果且刚开启 AI，立即为当前对决补跑定制话术
+        if (HXM.AI.isReady() && state.lastStrategyData && document.getElementById('aiDeepSlot')) {
+            runAiDeepStrategy(state.lastStrategyData);
+        }
+    }
+
+    async function testAiConnection() {
+        if (!HXM.AI) return;
+        const btn = document.getElementById('aiTestBtn');
+        HXM.AI.saveConfig(collectAiModalConfig());
+        syncAiStatusBadge();
+        btn.disabled = true;
+        btn.textContent = '正在测试连接...';
+        try {
+            const res = await HXM.AI.testConnection();
+            showToast(`✓ 连接成功 (${res.latencyMs}ms)：${res.reply}`);
+        } catch (err) {
+            showAlert('error', '模型连接测试失败：\n' + (err.message || '请检查 API Key 或网络'));
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '⚡ 测试连通性';
+        }
+    }
+
+    function fillCustomerPreset(text) {
+        const el = document.getElementById('customerCtxInput');
+        if (!el) return;
+        el.value = text;
+        el.focus();
+        showToast('已填入顾客实况示例');
     }
 
     /* ========== BODY SCROLL LOCK & TOAST ========== */
@@ -118,7 +266,7 @@
 
     /* ========== PRODUCT PICKER ========== */
     function resetFilters() {
-        state.activeFilters = { brand: new Set(), size: new Set(), year: new Set() };
+        state.activeFilters = { brand: new Set(), size: new Set(), year: new Set(), price: new Set() };
     }
 
     function openPicker(side) {
@@ -142,24 +290,25 @@
     function renderFilters(side) {
         const prods = HXM.PRODUCTS.filter(p => p.side === side);
         const brands = [...new Set(prods.map(p => p.brand))];
-        // 尺寸按数值升序排序，修复 100" 排在 55" 前面的 Bug
         const sizes = [...new Set(prods.flatMap(p => p.sizes))]
             .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
         const years = [...new Set(prods.map(p => p.year))].sort((a, b) => b - a);
 
         let h = '';
         if (brands.length > 1) {
-            brands.forEach(b => {
-                h += `<div class="m-chip" onclick="togFilter(this,'brand','${HXM.escapeHtml(b)}')">${HXM.escapeHtml(b)}</div>`;
-            });
+            h += '<div class="m-filter-row">' + brands.map(b =>
+                `<div class="m-chip" onclick="togFilter(this,'brand','${HXM.escapeHtml(b)}')">${HXM.escapeHtml(b)}</div>`
+            ).join('') + '</div>';
         }
-        sizes.forEach(s => {
+        h += '<div class="m-filter-row">' +
+            PRICE_BUCKETS.map(b => `<div class="m-chip" onclick="togFilter(this,'price','${b.id}')">${b.label}</div>`).join('') +
+            years.map(y => `<div class="m-chip" onclick="togFilter(this,'year','${y}')">${y}年</div>`).join('') +
+            '</div>';
+        h += '<div class="m-filter-row">' + sizes.map(s => {
             const safe = HXM.escapeHtml(s);
-            h += `<div class="m-chip" onclick="togFilter(this,'size','${safe}')">${safe}</div>`;
-        });
-        years.forEach(y => {
-            h += `<div class="m-chip" onclick="togFilter(this,'year','${y}')">${y}年</div>`;
-        });
+            return `<div class="m-chip" onclick="togFilter(this,'size','${safe}')">${safe}</div>`;
+        }).join('') + '</div>';
+
         document.getElementById('pickerFilters').innerHTML = h;
     }
 
@@ -180,13 +329,23 @@
         renderList(state.pickerSide, q);
     }
 
+    function matchesPriceBucket(price, bucketIds) {
+        for (const id of bucketIds) {
+            const b = PRICE_BUCKETS.find(x => x.id === id);
+            if (b && price >= b.min && price < b.max) return true;
+        }
+        return false;
+    }
+
     function renderList(side, q) {
         let prods = HXM.PRODUCTS.filter(p => p.side === side);
 
         if (q && q.trim()) {
             const ql = q.trim().toLowerCase();
+            const qlCompact = ql.replace(/\s+/g, '');
             prods = prods.filter(p =>
                 p.name.toLowerCase().includes(ql) ||
+                (p.brand + p.name).toLowerCase().replace(/\s+/g, '').includes(qlCompact) ||
                 p.brand.toLowerCase().includes(ql) ||
                 p.series.toLowerCase().includes(ql) ||
                 p.panel.toLowerCase().includes(ql) ||
@@ -207,6 +366,9 @@
         if (state.activeFilters.year.size > 0) {
             prods = prods.filter(p => state.activeFilters.year.has(String(p.year)));
         }
+        if (state.activeFilters.price.size > 0) {
+            prods = prods.filter(p => matchesPriceBucket(p.priceFrom, state.activeFilters.price));
+        }
 
         document.getElementById('pickerCnt').textContent = prods.length + '款';
 
@@ -225,7 +387,7 @@
             <div class="m-item" onclick="selectProd('${p.id}')">
                 <div class="m-item-top">
                     <div class="m-item-name">${HXM.escapeHtml(p.brand)} ${HXM.escapeHtml(p.name)}</div>
-                    <div class="m-item-brand ${p.side === 'ours' ? 'ob' : 'tb'}">${p.side === 'ours' ? '主推' : HXM.escapeHtml(p.brand)}</div>
+                    <div class="m-item-brand ${p.side === 'ours' ? 'ob' : 'tb'}">${HXM.escapeHtml(p.brand)}</div>
                 </div>
                 <div class="m-item-sub">${HXM.escapeHtml(p.series)} · ${p.year} · ${p.sizes.join('/')} · ${HXM.formatPrice(p.priceFrom)}起</div>
                 <div class="m-item-tags">
@@ -249,19 +411,72 @@
         }
     }
 
-    function applyProductSelection(prod) {
-        if (!prod) return;
-        if (prod.side === 'ours') {
-            state.ourKey = prod.id;
-            document.getElementById('ourName').textContent = prod.name;
-            document.getElementById('ourSub').textContent = `${prod.series} · ${prod.sizes[0]}起`;
+    function refreshSelectedCardsDisplay() {
+        const ours = state.ourKey ? HXM.resolveProductForSize(HXM.getProductById(state.ourKey), state.selectedSize) : null;
+        const theirs = state.theirKey ? HXM.resolveProductForSize(HXM.getProductById(state.theirKey), state.selectedSize) : null;
+
+        if (ours) {
+            document.getElementById('ourName').textContent = ours.name;
+            const sizeTag = state.selectedSize && ours.sizes.includes(state.selectedSize) ? state.selectedSize : `${ours.sizes[0]}起`;
+            document.getElementById('ourSub').textContent = `${ours.series} · ${sizeTag} · ${HXM.formatPrice(ours.priceFrom)}`;
             document.getElementById('ourCard').classList.add('sel');
-        } else {
-            state.theirKey = prod.id;
-            document.getElementById('theirName').textContent = `${prod.brand} ${prod.name}`;
-            document.getElementById('theirSub').textContent = `${prod.series} · ${prod.sizes[0]}起`;
+        }
+        if (theirs) {
+            document.getElementById('theirName').textContent = `${theirs.brand} ${theirs.name}`;
+            const sizeTag = state.selectedSize && theirs.sizes.includes(state.selectedSize) ? state.selectedSize : `${theirs.sizes[0]}起`;
+            document.getElementById('theirSub').textContent = `${theirs.series} · ${sizeTag} · ${HXM.formatPrice(theirs.priceFrom)}`;
             document.getElementById('theirCard').classList.add('sel');
         }
+    }
+
+    function renderSizeBar() {
+        const bar = document.getElementById('sizeBar');
+        if (!bar) return;
+        const ours = state.ourKey ? HXM.getProductById(state.ourKey) : null;
+        const theirs = state.theirKey ? HXM.getProductById(state.theirKey) : null;
+        if (!ours && !theirs) {
+            bar.classList.remove('show');
+            bar.innerHTML = '';
+            return;
+        }
+
+        const ourSet = new Set(ours ? ours.sizes : []);
+        const theirSet = new Set(theirs ? theirs.sizes : []);
+        const allSizes = [...new Set([...ourSet, ...theirSet])]
+            .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+        const commonSizes = allSizes.filter(s => ourSet.has(s) && theirSet.has(s));
+
+        if (!state.selectedSize || !allSizes.includes(state.selectedSize)) {
+            // 优先默认选中双方共同的主流尺寸（优先 75" 或 85"）
+            state.selectedSize = commonSizes.includes('75"') ? '75"'
+                : commonSizes.includes('85"') ? '85"'
+                    : commonSizes[0] || allSizes[0] || null;
+        }
+
+        bar.innerHTML = '<span class="size-bar-lbl">对比尺寸：</span>' + allSizes.map(s => {
+            const active = state.selectedSize === s ? 'active' : '';
+            const common = (ours && theirs && commonSizes.includes(s)) ? 'common' : '';
+            return `<button type="button" class="size-pill ${active} ${common}" onclick="pickCompareSize('${HXM.escapeHtml(s)}')">${HXM.escapeHtml(s)}</button>`;
+        }).join('');
+        bar.classList.add('show');
+        refreshSelectedCardsDisplay();
+    }
+
+    function pickCompareSize(sz) {
+        state.selectedSize = sz;
+        renderSizeBar();
+        // 如果已生成结果，顺滑同步更新结果区的尺寸对比
+        if (state.ourKey && state.theirKey && document.getElementById('result').innerHTML.trim()) {
+            renderResult(false);
+            showToast(`已切换为 ${sz} 精准规格对比`);
+        }
+    }
+
+    function applyProductSelection(prod) {
+        if (!prod) return;
+        if (prod.side === 'ours') state.ourKey = prod.id;
+        else state.theirKey = prod.id;
+        renderSizeBar();
     }
 
     function selectProd(id) {
@@ -285,7 +500,7 @@
             const brandName = (p.brand + p.name).toLowerCase().replace(/\s+/g, '');
             const brandFirst = (p.brand + firstToken).toLowerCase();
 
-            if (tl.includes(brandName)) score += brandName.length * 3;
+            if (tl.includes(brandName)) score += brandName.length * 3.5;
             if (tl.includes(fullName) && fullName.length >= 2) score += fullName.length * 2.5;
             if (tl.includes(brandFirst) && brandFirst.length >= 3) score += brandFirst.length * 2;
             if (tl.includes(firstToken) && firstToken.length >= 2) score += firstToken.length * 1.5;
@@ -298,16 +513,20 @@
             }
         });
 
-        // 避免仅命中品牌名却没命中型号时误匹配另一侧
         return bestScore >= 2 ? { prod: best, score: bestScore } : null;
     }
 
     /**
-     * 智能识别搜索框内容：支持单型号识别，也支持一句话同时识别我方 + 竞品
+     * 智能识别搜索框内容：支持单型号、一句话同时识别双端型号及尺寸（如“75寸Q70S对比E8S”）
      */
     function parseSearchInput() {
         const text = document.getElementById('pickerSearch').value.trim();
         if (!text) return;
+
+        const sizeMatch = text.match(/(55|65|75|85|98|100|116)\s*(?:寸|英寸|["”])?/);
+        if (sizeMatch) {
+            state.selectedSize = sizeMatch[1] + '"';
+        }
 
         const ourMatch = matchBestProduct(text, 'ours');
         const theirMatch = matchBestProduct(text, 'theirs');
@@ -317,7 +536,8 @@
             applyProductSelection(theirMatch.prod);
             resetFilters();
             closePicker();
-            showToast(`已自动识别：${ourMatch.prod.name} vs ${theirMatch.prod.brand} ${theirMatch.prod.name}`);
+            const szHint = state.selectedSize ? ` (${state.selectedSize})` : '';
+            showToast(`已自动识别：${ourMatch.prod.name} vs ${theirMatch.prod.brand} ${theirMatch.prod.name}${szHint}`);
             return;
         }
 
@@ -333,8 +553,75 @@
             closePicker();
             showToast(`已为你填入${secondary.prod.side === 'ours' ? '我方产品' : '竞品'}：${secondary.prod.brand} ${secondary.prod.name}`);
         } else {
-            showAlert('warning', '未在产品库中识别到对应型号。\n\n请尝试输入如“Q70S”或“Q70S对比E8S”，也可以直接从下方列表点选。');
+            showAlert('warning', '未在产品库中识别到对应型号。\n\n请尝试输入精确型号（或类似“75寸Q70S对比E8S”），也可以直接从下方列表点选。');
         }
+    }
+
+    /* ========== CATALOG MANAGER MODAL ========== */
+    function renderCatalogModalContent() {
+        if (!HXM.CatalogManager) return;
+        const s = HXM.CatalogManager.getSummary();
+        document.getElementById('catalogStats').innerHTML = `
+            <div class="catalog-stat-box"><div class="catalog-stat-num">${s.brandCount}</div><div class="catalog-stat-lbl">覆盖品牌</div></div>
+            <div class="catalog-stat-box"><div class="catalog-stat-num">${s.total}</div><div class="catalog-stat-lbl">总机型系列</div></div>
+            <div class="catalog-stat-box"><div class="catalog-stat-num">${s.oursCount} / ${s.theirsCount}</div><div class="catalog-stat-lbl">我方 / 竞品</div></div>
+        `;
+        const modeDesc = s.mode === 'private'
+            ? `当前已加载<strong>本地完整私有产品库</strong>（${s.brandCount} 大真实品牌共 ${s.total} 款主流在售系列）。`
+            : `当前运行于<strong>通用脱敏演示库</strong>（${s.total} 款示例机型）。`;
+        const customHint = s.customCount > 0 ? ` 含你通过表格导入的 ${s.customCount} 条自定义/更新记录。` : ' 你可以下载模板在 Excel 中批量改价或新增机型，再一键导入覆盖生效。';
+        document.getElementById('catalogModeNote').innerHTML = modeDesc + customHint;
+        document.getElementById('resetCatalogBtn').style.display = s.customCount > 0 ? '' : 'none';
+    }
+
+    function openCatalogModal() {
+        renderCatalogModalContent();
+        document.getElementById('catalogModal').classList.add('show');
+        syncBodyScrollLock();
+    }
+
+    function closeCatalogModal() {
+        document.getElementById('catalogModal').classList.remove('show');
+        syncBodyScrollLock();
+    }
+
+    function handleCatalogCsvUpload(files) {
+        if (!files || !files[0] || !HXM.CatalogManager) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+            const res = HXM.CatalogManager.importFromCsvText(e.target.result);
+            document.getElementById('catalogCsvInput').value = '';
+            if (!res.ok) {
+                showAlert('warning', res.error);
+                return;
+            }
+            updateCatalogPill();
+            renderCatalogModalContent();
+            renderSizeBar();
+            showToast(`导入成功：新增 ${res.added} 款，更新 ${res.updated} 款`);
+        };
+        reader.readAsText(files[0], 'utf-8');
+    }
+
+    function downloadCatalogTemplate() {
+        if (!HXM.CatalogManager) return;
+        HXM.CatalogManager.downloadTemplateCsv();
+        showToast('已下载导入模板（可用 Excel 直接编辑）');
+    }
+
+    function exportCurrentCatalog() {
+        if (!HXM.CatalogManager) return;
+        HXM.CatalogManager.exportCurrentCsv();
+        showToast(`已导出当前 ${HXM.PRODUCTS.length} 款产品表`);
+    }
+
+    function resetCustomCatalog() {
+        if (!HXM.CatalogManager) return;
+        HXM.CatalogManager.resetCustomCatalog();
+        updateCatalogPill();
+        renderCatalogModalContent();
+        renderSizeBar();
+        showToast('已恢复默认内置产品库');
     }
 
     /* ========== SCENARIO ========== */
@@ -579,43 +866,36 @@
             showAlert('warning', '请先选择我方产品和竞品型号，再生成攻防策略。');
             return;
         }
+        if (HXM.AI) HXM.AI.abortOngoing();
+        // 规则底座 0.25s 秒出，零等待焦虑；开启大模型后在下方流式输出定制话术
         const ov = document.createElement('div');
         ov.className = 'loading-bg';
-        ov.innerHTML = '<div class="loading-card"><div class="loading-spin"></div><div class="loading-txt">AI 正在分析竞争态势...</div></div>';
+        ov.innerHTML = '<div class="loading-card"><div class="loading-spin"></div><div class="loading-txt">正在匹配优势策略...</div></div>';
         document.body.appendChild(ov);
 
         setTimeout(() => {
             ov.remove();
-            renderResult();
+            renderResult(true);
             state.stats.generatedCount += 1;
             saveJSON(STORAGE_KEYS.STATS, state.stats);
             refreshBriefIfVisible();
-        }, 800);
+        }, 260);
     }
 
-    function renderResult() {
-        const ours = HXM.getProductById(state.ourKey);
-        const theirs = HXM.getProductById(state.theirKey);
-        if (!ours || !theirs) return;
+    function renderResult(shouldScroll = true) {
+        const rawOurs = HXM.getProductById(state.ourKey);
+        const rawTheirs = HXM.getProductById(state.theirKey);
+        if (!rawOurs || !rawTheirs) return;
 
+        const ours = HXM.resolveProductForSize(rawOurs, state.selectedSize);
+        const theirs = HXM.resolveProductForSize(rawTheirs, state.selectedSize);
         const data = HXM.generateBattleStrategy(ours, theirs, state.scene, state.kbItems);
-        const a = data.analysis;
-        const matchLabel = `${ours.name} vs ${theirs.brand} ${theirs.name}`;
-
-        const cell = (val, w, side) => {
-            const cls = w === side ? 'win' : w === 'tie' ? 'tie' : 'lose';
-            return `<td class="${cls}">${HXM.escapeHtml(val)}</td>`;
-        };
-
-        const specs = [
-            ['面板', ours.panel, theirs.panel, 'tie'],
-            ['峰值亮度', ours.nit + '尼特', theirs.nit + '尼特', a.nit.w],
-            ['色域覆盖', ours.gamut, theirs.gamut, a.gamut.w],
-            ['刷新率', ours.hz + 'Hz', theirs.hz + 'Hz', a.hz.w],
-            ['控光分区', HXM.formatZones(ours.zones), HXM.formatZones(theirs.zones), a.zones.w],
-            ['HDMI接口', ours.hdmi, theirs.hdmi, a.hdmi.w],
-            ['起售价格', HXM.formatPrice(ours.priceFrom), HXM.formatPrice(theirs.priceFrom), a.price.w]
-        ];
+        state.lastStrategyData = data;
+        state.aiMessages = [];
+        state.aiLatestText = '';
+        const comp = data.comparison;
+        const sizeBadge = state.selectedSize ? ` · ${state.selectedSize}` : '';
+        const matchLabel = `${ours.name} vs ${theirs.brand} ${theirs.name}${sizeBadge}`;
 
         const kbPill = data.kbCount > 0
             ? `<span class="r-kb-pill">已融合 ${data.kbCount} 份知识库</span>`
@@ -623,12 +903,12 @@
 
         let h = '<div class="fade-up">';
 
-        // 1. Product overview
+        // 1. Product overview（突出我方核心卖点，避免直接罗列弱项打击士气）
         h += `
         <div class="r-card"><div class="glass">
             <div class="r-head">
                 <div class="r-dot" style="background:var(--blue)"></div>
-                <div class="r-title">产品概览 · ${HXM.SCENES[state.scene].label}</div>
+                <div class="r-title">产品概览 · ${HXM.SCENES[state.scene].label}${HXM.escapeHtml(sizeBadge)}</div>
                 ${kbPill}
             </div>
             <div class="r-body">
@@ -639,20 +919,34 @@
             </div>
         </div></div>`;
 
-        // 2. Spec table
+        // 2. Strategic advantage comparison table（扬长避短：只对比我方占优/体验胜出维度）
         h += `
         <div class="r-card"><div class="glass">
             <div class="r-head">
-                <div class="r-dot" style="background:var(--purple)"></div>
-                <div class="r-title">核心参数对比</div>
+                <div class="r-dot" style="background:var(--red)"></div>
+                <div class="r-title">核心优势对比 · 主攻看点</div>
+                <span class="r-win-pill">我方 ${comp.leadCount} 项领跑</span>
             </div>
             <div class="r-body">
                 <table class="r-table">
-                    <thead><tr><th>参数</th><th>${HXM.escapeHtml(ours.name)}</th><th>${HXM.escapeHtml(theirs.brand)} ${HXM.escapeHtml(theirs.name)}</th></tr></thead>
-                    <tbody>${specs.map(([label, ov, tv, w]) => `<tr><td>${label}</td>${cell(ov, w, 'ours')}${cell(tv, w, 'theirs')}</tr>`).join('')}</tbody>
+                    <thead><tr><th>主攻维度</th><th>我方 ${HXM.escapeHtml(ours.name)}</th><th>${HXM.escapeHtml(theirs.brand)} ${HXM.escapeHtml(theirs.name)}</th></tr></thead>
+                    <tbody>${comp.rows.map(row => `
+                        <tr>
+                            <td>${HXM.escapeHtml(row.label)}</td>
+                            <td class="our-adv">
+                                <div>${HXM.escapeHtml(row.ourVal)}</div>
+                                <span class="adv-chip ${row.kind}">${HXM.escapeHtml(row.badge)}</span>
+                            </td>
+                            <td class="their-ref">${HXM.escapeHtml(row.theirVal)}</td>
+                        </tr>`).join('')}
+                    </tbody>
                 </table>
+                <div class="comp-tip">💡 <strong>策略导读：</strong>${HXM.escapeHtml(comp.strategyTip)}</div>
             </div>
         </div></div>`;
+
+        // 2.5 AI Deep Strategy & Live Follow-up Slot（规则底座秒出后由 DeepSeek 流式增强）
+        h += '<div class="r-card" id="aiDeepSlot"></div>';
 
         // 3. Scene focus
         h += `
@@ -780,25 +1074,225 @@
 
         const resultEl = document.getElementById('result');
         resultEl.innerHTML = h;
-        resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (shouldScroll) {
+            resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        renderAiDeepCard(data);
+    }
+
+    function renderAiDeepCard(data) {
+        const slot = document.getElementById('aiDeepSlot');
+        if (!slot || !HXM.AI) return;
+
+        if (!HXM.AI.isReady()) {
+            slot.innerHTML = `
+            <div class="glass ai-card-glass">
+                <div class="r-head">
+                    <div class="r-dot" style="background:var(--blue)"></div>
+                    <div class="r-title">AI 金牌参谋 · 定制实战话术</div>
+                    <span class="ai-badge-live">未开启</span>
+                </div>
+                <div class="r-body">
+                    <div class="ai-cta-box">
+                        <div class="ai-cta-text">接入 <strong>DeepSeek</strong> 等大模型后，将结合顾客现场实况与上传的门店政策，实时生成定制口语话术，并支持<strong>现场多轮追问</strong>。</div>
+                        <button type="button" class="ai-cta-btn" onclick="openAiModal()">开启 AI 引擎</button>
+                    </div>
+                </div>
+            </div>`;
+            return;
+        }
+
+        const cfg = HXM.AI.loadConfig();
+        slot.innerHTML = `
+        <div class="glass ai-card-glass">
+            <div class="r-head">
+                <div class="r-dot" style="background:var(--blue)"></div>
+                <div class="r-title">AI 金牌参谋 · 定制实战话术</div>
+                <span class="ai-badge-live streaming" id="aiStreamBadge">${HXM.escapeHtml(cfg.model)} 思考中...</span>
+            </div>
+            <div class="r-body">
+                <div class="ai-body-content" id="aiDeepBody"><span style="color:var(--label3)">正在结合产品优势、顾客实况与门店知识库生成定制话术...</span></div>
+                <div class="ai-toolbar" id="aiDeepToolbar" style="display:none">
+                    <span class="obj-method kb">🤖 ${HXM.escapeHtml(cfg.model)} · 实时定制</span>
+                    <span class="script-actions">
+                        <button type="button" class="act-btn" onclick="regenerateAiDeep()">换一版</button>
+                        <button type="button" class="act-btn" onclick="copyAiLatest()">复制</button>
+                        <button type="button" class="act-btn" id="aiFavBtn" onclick="favoriteAiLatest(this)">☆ 收藏</button>
+                    </span>
+                </div>
+                <div class="ai-followup-list" id="aiFollowupList"></div>
+                <div class="ctx-presets" style="margin-top:10px">
+                    <button type="button" class="ctx-preset" onclick="sendQuickFollowup('顾客说先回去和家人商量两天，怎么体面留住今天锁单？')">+ 顾客说再商量</button>
+                    <button type="button" class="ctx-preset" onclick="sendQuickFollowup('顾客嫌挂架或安装费贵，怎么顺势化解并促单？')">+ 嫌挂架/安装贵</button>
+                    <button type="button" class="ctx-preset" onclick="sendQuickFollowup('把刚才的核心话术压缩成 3 句最接地气的大白话，方便我张口就来')">+ 精简成3句大白话</button>
+                </div>
+                <div class="ai-followup-bar">
+                    <input type="text" class="ai-followup-input" id="aiFollowupInput" placeholder="继续追问：如“顾客又说竞品赠品多怎么回？”">
+                    <button type="button" class="ai-followup-btn" id="aiFollowupBtn" onclick="sendAiFollowup()">追问</button>
+                </div>
+            </div>
+        </div>`;
+
+        const inp = document.getElementById('aiFollowupInput');
+        if (inp) {
+            inp.addEventListener('keydown', e => {
+                if (e.key === 'Enter') { e.preventDefault(); sendAiFollowup(); }
+            });
+        }
+        runAiDeepStrategy(data);
+    }
+
+    async function runAiDeepStrategy(data) {
+        if (!HXM.AI || !HXM.AI.isReady()) return;
+        const bodyEl = document.getElementById('aiDeepBody');
+        const badgeEl = document.getElementById('aiStreamBadge');
+        const toolbarEl = document.getElementById('aiDeepToolbar');
+        const btnEl = document.getElementById('aiFollowupBtn');
+        if (!bodyEl) return;
+
+        const cfg = HXM.AI.loadConfig();
+        const customerCtx = (document.getElementById('customerCtxInput')?.value || '').trim();
+        const sysPrompt = HXM.AI.buildSystemPrompt(data, customerCtx, state.kbItems, cfg.style);
+        const userPrompt = HXM.AI.buildInitialUserPrompt(customerCtx);
+        state.aiMessages = [
+            { role: 'system', content: sysPrompt },
+            { role: 'user', content: userPrompt }
+        ];
+
+        state.aiStreaming = true;
+        if (btnEl) btnEl.disabled = true;
+        if (badgeEl) {
+            badgeEl.classList.add('streaming');
+            badgeEl.textContent = `${cfg.model} 生成中...`;
+        }
+        if (toolbarEl) toolbarEl.style.display = 'none';
+
+        try {
+            const finalText = await HXM.AI.streamChat(state.aiMessages, {
+                onChunk: (_, full) => {
+                    bodyEl.innerHTML = HXM.AI.renderMarkdownLite(full);
+                }
+            });
+            if (finalText) {
+                state.aiLatestText = finalText;
+                state.aiMessages.push({ role: 'assistant', content: finalText });
+                bodyEl.innerHTML = HXM.AI.renderMarkdownLite(finalText);
+                if (toolbarEl) toolbarEl.style.display = 'flex';
+                if (badgeEl) {
+                    badgeEl.classList.remove('streaming');
+                    badgeEl.textContent = `${cfg.model} 已生成`;
+                }
+            }
+        } catch (err) {
+            if (badgeEl) {
+                badgeEl.classList.remove('streaming');
+                badgeEl.textContent = '连接异常';
+            }
+            bodyEl.innerHTML = `<div style="color:var(--red);font-size:13px;line-height:1.6">AI 深度话术生成失败：${HXM.escapeHtml(err.message || '网络错误')}<br><span style="color:var(--label3)">下方本地规则引擎话术仍可正常使用，你也可点击右上角「AI 引擎」检查配置。</span></div>`;
+        } finally {
+            state.aiStreaming = false;
+            if (btnEl) btnEl.disabled = false;
+        }
+    }
+
+    function regenerateAiDeep() {
+        if (!state.lastStrategyData || state.aiStreaming) return;
+        const fl = document.getElementById('aiFollowupList');
+        if (fl) fl.innerHTML = '';
+        runAiDeepStrategy(state.lastStrategyData);
+    }
+
+    function copyAiLatest() {
+        if (state.aiLatestText) copyText(state.aiLatestText);
+    }
+
+    function favoriteAiLatest(btn) {
+        if (!state.aiLatestText || !state.lastStrategyData) return;
+        const d = state.lastStrategyData;
+        const matchLabel = `${d.ours.name} vs ${d.theirs.brand} ${d.theirs.name}`;
+        const key = buildFavKey(matchLabel, 'AI定制话术', state.aiLatestText);
+        if (isFavorited(key)) {
+            showToast('该条 AI 话术已在收藏夹中');
+            return;
+        }
+        state.favorites.unshift({
+            key,
+            matchLabel,
+            question: '🤖 AI 金牌参谋定制实战话术',
+            answer: state.aiLatestText,
+            method: `${HXM.AI.loadConfig().model} · 实时定制`,
+            savedAt: formatDate(new Date())
+        });
+        saveJSON(STORAGE_KEYS.FAVORITES, state.favorites);
+        updateFavCountBadge();
+        btn.classList.add('saved');
+        btn.textContent = '★ 已收藏';
+        showToast('已收藏至“收藏话术”');
+        refreshBriefIfVisible();
+    }
+
+    function sendQuickFollowup(q) {
+        const inp = document.getElementById('aiFollowupInput');
+        if (inp) inp.value = q;
+        sendAiFollowup();
+    }
+
+    async function sendAiFollowup() {
+        if (!HXM.AI || !HXM.AI.isReady() || state.aiStreaming) return;
+        const inp = document.getElementById('aiFollowupInput');
+        const listEl = document.getElementById('aiFollowupList');
+        const btnEl = document.getElementById('aiFollowupBtn');
+        const q = (inp?.value || '').trim();
+        if (!q || !listEl) return;
+
+        inp.value = '';
+        const userBubble = document.createElement('div');
+        userBubble.className = 'ai-msg-user';
+        userBubble.textContent = q;
+        listEl.appendChild(userBubble);
+
+        const botBubble = document.createElement('div');
+        botBubble.className = 'ai-msg-bot';
+        botBubble.innerHTML = '<span style="color:var(--label3)">正在思考应对话术...</span>';
+        listEl.appendChild(botBubble);
+
+        state.aiMessages.push({ role: 'user', content: q });
+        state.aiStreaming = true;
+        if (btnEl) btnEl.disabled = true;
+
+        try {
+            const reply = await HXM.AI.streamChat(state.aiMessages, {
+                onChunk: (_, full) => {
+                    botBubble.innerHTML = HXM.AI.renderMarkdownLite(full);
+                }
+            });
+            if (reply) {
+                state.aiMessages.push({ role: 'assistant', content: reply });
+                botBubble.innerHTML = HXM.AI.renderMarkdownLite(reply) +
+                    `<div style="margin-top:8px;text-align:right"><button type="button" class="act-btn" data-copy="${HXM.escapeHtml(reply)}" onclick="copyScriptFromBtn(this)">复制这条回复</button></div>`;
+            }
+        } catch (err) {
+            botBubble.innerHTML = `<span style="color:var(--red)">追问失败：${HXM.escapeHtml(err.message || '网络异常')}</span>`;
+        } finally {
+            state.aiStreaming = false;
+            if (btnEl) btnEl.disabled = false;
+        }
     }
 
     function renderOverviewSide(p, side) {
-        const rows = [
-            ['面板', p.panel],
-            ['亮度', p.nit + '尼特'],
-            ['色域', p.gamut],
-            ['刷新', p.hz + 'Hz'],
-            ['分区', HXM.formatZones(p.zones)]
-        ];
+        const isOurs = side === 'ours';
+        const highlights = isOurs
+            ? (p.hl || []).slice(0, 3)
+            : [`定位：${p.series}`, `尺寸：${p.sizes.join(' / ')}`, `发布：${p.year}年款`];
+        const priceSuffix = (p.activeSize && p.variants && p.variants[p.activeSize]) ? ` (${p.activeSize})` : ' 起';
         return `
             <div class="r-prod ${side}">
-                <div class="r-prod-brand">${HXM.escapeHtml(p.brandEn)}</div>
+                <div class="r-prod-brand">${isOurs ? HXM.escapeHtml(p.brand) : HXM.escapeHtml(p.brand)}</div>
                 <div class="r-prod-name">${HXM.escapeHtml(p.name)}</div>
-                <div class="r-prod-sub">${HXM.escapeHtml(p.series)}</div>
-                <div class="r-prod-price">${HXM.formatPrice(p.priceFrom)} 起</div>
-                <div class="r-specs">
-                    ${rows.map(([l, v]) => `<div class="r-spec"><span class="r-spec-l">${l}</span><span class="r-spec-v">${HXM.escapeHtml(v)}</span></div>`).join('')}
+                <div class="r-prod-sub">${HXM.escapeHtml(p.series)} · ${p.sizes.join('/')}</div>
+                <div class="r-prod-price">${HXM.formatPrice(p.priceFrom)}${HXM.escapeHtml(priceSuffix)}</div>
+                <div class="r-hl-list">
+                    ${highlights.map(item => `<div class="r-hl-item"><span class="r-hl-dot ${isOurs ? '' : 'muted'}">${isOurs ? '✦' : '·'}</span><span>${HXM.escapeHtml(item)}</span></div>`).join('')}
                 </div>
             </div>`;
     }
@@ -806,17 +1300,31 @@
     /* ========== KNOWLEDGE BASE ========== */
     function handleKbFile(files) {
         if (!files || files.length === 0) return;
+        const textExts = new Set(['txt', 'md', 'csv', 'json']);
         for (const f of files) {
             const ext = (f.name.split('.').pop() || '').toLowerCase();
             const icon = ext === 'pdf' ? '📄' : (ext === 'png' || ext === 'jpg' || ext === 'jpeg') ? '🖼️' : '📝';
-            state.kbItems.push({
+            const item = {
                 id: 'kb_' + Date.now() + '_' + (++state.kbSeq),
                 name: f.name,
                 type: 'file',
                 icon,
                 meta: Math.max(1, Math.round(f.size / 1024)) + 'KB',
-                tag: '产品资料'
-            });
+                tag: textExts.has(ext) ? '已读正文' : '产品资料',
+                content: ''
+            };
+            state.kbItems.push(item);
+
+            // 对文本类资料真实读取正文，供大模型直接融合使用
+            if (textExts.has(ext)) {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    item.content = String(e.target.result || '').slice(0, 3000);
+                    item.meta = `${Math.max(1, Math.round(f.size / 1024))}KB · 已提取 ${item.content.length} 字`;
+                    renderKbItems();
+                };
+                reader.readAsText(f, 'utf-8');
+            }
         }
         renderKbItems();
         simulateKbProcess();
@@ -825,19 +1333,21 @@
 
     function handleKbLink() {
         const input = document.getElementById('kbLinkInput');
-        const url = input.value.trim();
-        if (!url) {
-            showToast('请先粘贴京东或商品链接');
+        const text = input.value.trim();
+        if (!text) {
+            showToast('请粘贴商品链接或输入门店优惠政策文本');
             return;
         }
-        const isJd = url.includes('jd.com') || url.includes('京东');
+        const isUrl = /^https?:\/\//i.test(text) || text.includes('.com') || text.includes('.cn');
+        const isJd = text.includes('jd.com') || text.includes('京东');
         state.kbItems.push({
             id: 'kb_' + Date.now() + '_' + (++state.kbSeq),
-            name: isJd ? '京东商品参数解析' : '外部竞品参考链接',
-            type: 'link',
-            icon: '🔗',
-            meta: url,
-            tag: isJd ? '竞品参数' : '参考链接'
+            name: isUrl ? (isJd ? '电商商品参考链接' : '外部竞品参考链接') : text.slice(0, 26) + (text.length > 26 ? '…' : ''),
+            type: isUrl ? 'link' : 'policy',
+            icon: isUrl ? '🔗' : '🏷️',
+            meta: text,
+            tag: isUrl ? '商品链接' : '门店政策',
+            content: text
         });
         renderKbItems();
         simulateKbProcess();
@@ -881,18 +1391,26 @@
     function resetAll() {
         state.ourKey = null;
         state.theirKey = null;
+        state.selectedSize = null;
         document.getElementById('ourName').textContent = '请选择';
-        document.getElementById('ourSub').textContent = '点击选择我方主推型号';
+        document.getElementById('ourSub').textContent = (HXM.BRAND_CONFIG && HXM.BRAND_CONFIG.ourPlaceholderSub) || '点击选择我方主推型号';
         document.getElementById('theirName').textContent = '请选择';
         document.getElementById('theirSub').textContent = '点击选择竞品型号';
         document.getElementById('ourCard').classList.remove('sel');
         document.getElementById('theirCard').classList.remove('sel');
+        renderSizeBar();
         document.getElementById('result').innerHTML = '';
         state.scene = 'general';
         document.querySelectorAll('#chips .chip').forEach(c => c.classList.remove('active'));
         document.querySelector('#chips .chip[data-s="general"]').classList.add('active');
         state.kbItems = [];
         renderKbItems();
+        const ctxEl = document.getElementById('customerCtxInput');
+        if (ctxEl) ctxEl.value = '';
+        state.lastStrategyData = null;
+        state.aiMessages = [];
+        state.aiLatestText = '';
+        if (HXM.AI) HXM.AI.abortOngoing();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -967,7 +1485,7 @@
             }
         }
 
-        const presets = [
+        const presets = (HXM.BRAND_CONFIG && HXM.BRAND_CONFIG.quickCardPresets) || [
             { ourId: 'our_q70s', theirId: 'comp_a_e8s', scene: '旗舰主战' },
             { ourId: 'our_d6h', theirId: 'comp_c_espro', scene: '性价比之战' },
             { ourId: 'our_q10t', theirId: 'comp_d_a10h', scene: '壁挂美学' }
@@ -992,19 +1510,19 @@
             <div class="qcard">
                 <div class="qcard-head">
                     <div class="qcard-tag ${m.pinned ? 'pinned' : ''}">${HXM.escapeHtml(card.sceneLabel)}</div>
-                    <div class="qcard-vs">${HXM.escapeHtml(o.brand)} ${HXM.escapeHtml(o.name)} vs ${HXM.escapeHtml(t.brand)} ${HXM.escapeHtml(t.name)}</div>
+                    <div class="qcard-vs">${HXM.escapeHtml(o.name)} vs ${HXM.escapeHtml(t.brand)} ${HXM.escapeHtml(t.name)}</div>
                 </div>
                 <div class="qcard-body">
-                    <div class="qcard-row"><span class="qcard-label">面板</span><span class="qcard-val">${HXM.escapeHtml(o.panel)} vs ${HXM.escapeHtml(t.panel)}</span></div>
-                    <div class="qcard-row"><span class="qcard-label">亮度</span><span class="qcard-val${o.nit >= t.nit ? ' win' : ''}">${o.nit} vs ${t.nit} nit</span></div>
-                    <div class="qcard-row"><span class="qcard-label">色域</span><span class="qcard-val${o.gv >= t.gv ? ' win' : ''}">${HXM.escapeHtml(o.gamut)} vs ${HXM.escapeHtml(t.gamut)}</span></div>
-                    <div class="qcard-row"><span class="qcard-label">刷新率</span><span class="qcard-val${o.hz >= t.hz ? ' win' : ''}">${o.hz}Hz vs ${t.hz}Hz</span></div>
-                    <div class="qcard-row"><span class="qcard-label">控光分区</span><span class="qcard-val${o.zones >= t.zones ? ' win' : ''}">${HXM.formatZones(o.zones)} vs ${HXM.formatZones(t.zones)}</span></div>
-                    <div class="qcard-row"><span class="qcard-label">起步价</span><span class="qcard-val${o.priceFrom <= t.priceFrom ? ' win' : ''}">${HXM.formatPrice(o.priceFrom)} vs ${HXM.formatPrice(t.priceFrom)}</span></div>
+                    ${card.rows.map(r => `
+                        <div class="qcard-row">
+                            <span class="qcard-label">${HXM.escapeHtml(r.label)}</span>
+                            <span class="qcard-val win">${HXM.escapeHtml(r.ourVal)} <span class="adv-chip ${r.kind}" style="margin-top:0;margin-left:4px">${HXM.escapeHtml(r.badge)}</span></span>
+                        </div>
+                    `).join('')}
                 </div>
                 <div class="qcard-counter">
-                    <strong>✅ 核心优势：</strong>${HXM.escapeHtml(card.wins.join('；'))}<br>
-                    <strong>🛡 应对话术：</strong>${card.counters.map(c => HXM.escapeHtml(c)).join('<br>')}
+                    <strong>✅ 主攻记忆点：</strong>${HXM.escapeHtml(card.wins.join('；'))}<br>
+                    <strong>🛡 防反问锦囊：</strong>${card.counters.map(c => HXM.escapeHtml(c)).join('<br>')}
                 </div>
                 <div class="qcard-actions">
                     <button type="button" class="act-btn" data-copy="${HXM.escapeHtml(copyContent)}" onclick="copyScriptFromBtn(this)">复制速查要点</button>
@@ -1069,6 +1587,10 @@
         const dateStr = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日 星期${weekdays[today.getDay()]}`;
         const season = HXM.getSeasonMarketNote(today);
 
+        const cfg = HXM.BRAND_CONFIG || {};
+        const matchups = cfg.briefMatchups || [];
+        const quoteAuthor = cfg.briefQuoteAuthor || '资深门店顾问 · 实战经验分享';
+
         const h = `
             <div class="brief-date">${dateStr}</div>
             <div class="brief-section">
@@ -1078,24 +1600,17 @@
             </div>
             <div class="brief-section">
                 <div class="brief-label">🔥 今日主推对决（点击直达攻防）</div>
-                <div class="brief-compete" onclick="jumpToBattle('our_q70s','comp_a_e8s')">
-                    <span class="brief-vs">Q70S Pro vs 品牌A E8S</span>
-                    <span class="brief-tip" style="color:var(--green)">亮度3倍领先 ›</span>
-                </div>
-                <div class="brief-compete" onclick="jumpToBattle('our_d6h','comp_c_espro')">
-                    <span class="brief-vs">D6H Mini vs 品牌C ES Pro</span>
-                    <span class="brief-tip" style="color:var(--green)">价格更低+回音壁 ›</span>
-                </div>
-                <div class="brief-compete" onclick="jumpToBattle('our_x7s','comp_b_t7k')">
-                    <span class="brief-vs">X7S vs 品牌B T7K Pro</span>
-                    <span class="brief-tip" style="color:var(--orange)">势均力敌·主攻体验 ›</span>
-                </div>
+                ${matchups.map(m => `
+                <div class="brief-compete" onclick="jumpToBattle('${HXM.escapeHtml(m.ourId)}','${HXM.escapeHtml(m.theirId)}')">
+                    <span class="brief-vs">${HXM.escapeHtml(m.title)}</span>
+                    <span class="brief-tip" style="color:${HXM.escapeHtml(m.color || 'var(--green)')}">${HXM.escapeHtml(m.tip)}</span>
+                </div>`).join('')}
             </div>
             <div class="brief-section">
                 <div class="brief-label">💡 今日金句（来自门店实战库）</div>
                 <div class="brief-tip-text">
                     “顾客说再看看的时候，不是拒绝，是在等你给他一个立刻下单的理由。”<br>
-                    <span style="font-size:11px;color:var(--label3)">—— 资深门店顾问 · 实战经验分享</span>
+                    <span style="font-size:11px;color:var(--label3)">—— ${HXM.escapeHtml(quoteAuthor)}</span>
                 </div>
             </div>
             <div class="brief-section">
@@ -1222,6 +1737,12 @@
         document.getElementById('pickerModal').addEventListener('click', e => {
             if (e.target === e.currentTarget) closePicker();
         });
+        document.getElementById('catalogModal').addEventListener('click', e => {
+            if (e.target === e.currentTarget) closeCatalogModal();
+        });
+        document.getElementById('aiModal').addEventListener('click', e => {
+            if (e.target === e.currentTarget) closeAiModal();
+        });
         document.getElementById('reviewModal').addEventListener('click', e => {
             if (e.target === e.currentTarget) closeReviewModal();
         });
@@ -1262,7 +1783,10 @@
 
     /* ========== EXPORT HANDLERS FOR INLINE ATTRIBUTES ========== */
     Object.assign(global, {
-        openPicker, closePicker, togFilter, filterPicker, selectProd, parseSearchInput,
+        openPicker, closePicker, togFilter, filterPicker, selectProd, parseSearchInput, pickCompareSize,
+        openCatalogModal, closeCatalogModal, handleCatalogCsvUpload, downloadCatalogTemplate, exportCurrentCatalog, resetCustomCatalog,
+        openAiModal, closeAiModal, applyAiPreset, pickAiStyle, saveAiSettings, testAiConnection,
+        fillCustomerPreset, regenerateAiDeep, copyAiLatest, favoriteAiLatest, sendQuickFollowup, sendAiFollowup,
         pickChip,
         openLoginModal, closeLoginModal, openAccountModal, closeAccountModal,
         switchLoginTab, sendSms, doLogin, doLogout,

@@ -297,12 +297,242 @@
     }
 
     /**
+     * 策略性核心对比行构造（扬长避短：只呈现我方占优/持平硬指标 + 差异化体验优势）
+     * 目标：用局部优势替代整体劣势，增强一线销售信心
+     */
+    function buildStrategicComparison(ours, theirs, analysis, sceneKey) {
+        const hardLeadRows = [];
+        const tieRows = [];
+        let hiddenWeakCount = 0;
+
+        // 1. 筛选我方占优或持平的硬指标；落后项策略性隐藏，不打击一线士气
+        if (ours.nit > theirs.nit) {
+            const pct = Math.round((ours.nit / Math.max(theirs.nit, 1) - 1) * 100);
+            hardLeadRows.push({
+                label: '峰值亮度',
+                ourVal: `${ours.nit} 尼特`,
+                theirVal: `${theirs.nit} 尼特`,
+                badge: pct >= 10 ? `领先 +${pct}%` : '亮度更高',
+                kind: 'lead'
+            });
+        } else if (ours.nit === theirs.nit) {
+            tieRows.push({
+                label: '峰值亮度',
+                ourVal: `${ours.nit} 尼特`,
+                theirVal: `${theirs.nit} 尼特`,
+                badge: '同级看齐',
+                kind: 'tie'
+            });
+        } else {
+            hiddenWeakCount++;
+        }
+
+        if (ours.zones > 0 && ours.zones > theirs.zones) {
+            hardLeadRows.push({
+                label: '控光分区',
+                ourVal: HXM.formatZones(ours.zones),
+                theirVal: HXM.formatZones(theirs.zones),
+                badge: '控光更细',
+                kind: 'lead'
+            });
+        } else if (ours.zones > 0 && ours.zones === theirs.zones) {
+            tieRows.push({
+                label: '控光分区',
+                ourVal: HXM.formatZones(ours.zones),
+                theirVal: HXM.formatZones(theirs.zones),
+                badge: '同级分区',
+                kind: 'tie'
+            });
+        } else if (theirs.zones > ours.zones) {
+            hiddenWeakCount++;
+        }
+
+        if (ours.hz > theirs.hz) {
+            hardLeadRows.push({
+                label: '屏幕刷新率',
+                ourVal: `${ours.hz}Hz`,
+                theirVal: `${theirs.hz}Hz`,
+                badge: '画面更流畅',
+                kind: 'lead'
+            });
+        } else if (ours.hz === theirs.hz) {
+            tieRows.push({
+                label: '屏幕刷新率',
+                ourVal: `${ours.hz}Hz`,
+                theirVal: `${theirs.hz}Hz`,
+                badge: '同级高刷',
+                kind: 'tie'
+            });
+        } else {
+            hiddenWeakCount++;
+        }
+
+        if (ours.gv > theirs.gv) {
+            hardLeadRows.push({
+                label: '色域覆盖',
+                ourVal: ours.gamut,
+                theirVal: theirs.gamut,
+                badge: '色彩更广',
+                kind: 'lead'
+            });
+        } else if (Math.abs(ours.gv - theirs.gv) <= 2) {
+            tieRows.push({
+                label: '色域覆盖',
+                ourVal: ours.gamut,
+                theirVal: theirs.gamut,
+                badge: '广色域同级',
+                kind: 'tie'
+            });
+        } else {
+            hiddenWeakCount++;
+        }
+
+        if (ours.priceFrom < theirs.priceFrom) {
+            hardLeadRows.push({
+                label: '入手门槛',
+                ourVal: HXM.formatPrice(ours.priceFrom),
+                theirVal: HXM.formatPrice(theirs.priceFrom),
+                badge: `立省 ${HXM.formatPrice(theirs.priceFrom - ours.priceFrom)}`,
+                kind: 'lead'
+            });
+        } else if (ours.priceFrom === theirs.priceFrom) {
+            tieRows.push({
+                label: '入手门槛',
+                ourVal: HXM.formatPrice(ours.priceFrom),
+                theirVal: HXM.formatPrice(theirs.priceFrom),
+                badge: '同价位段',
+                kind: 'tie'
+            });
+        } else {
+            hiddenWeakCount++;
+        }
+
+        if (ours.res === '8K' && theirs.res !== '8K') {
+            hardLeadRows.push({
+                label: '分辨率',
+                ourVal: '8K 超高清',
+                theirVal: theirs.res,
+                badge: '清晰度越级',
+                kind: 'lead'
+            });
+        }
+
+        if (ours.year > theirs.year) {
+            hardLeadRows.push({
+                label: '平台代际',
+                ourVal: `${ours.year} 年新款`,
+                theirVal: `${theirs.year} 年旧款`,
+                badge: '买新不买旧',
+                kind: 'lead'
+            });
+        }
+
+        if (ours.hn > theirs.hn) {
+            hardLeadRows.push({
+                label: 'HDMI 2.1',
+                ourVal: ours.hdmi,
+                theirVal: theirs.hdmi,
+                badge: '扩展更强',
+                kind: 'lead'
+            });
+        } else if (ours.hn === theirs.hn) {
+            tieRows.push({
+                label: 'HDMI 2.1',
+                ourVal: ours.hdmi,
+                theirVal: theirs.hdmi,
+                badge: '同级满血',
+                kind: 'tie'
+            });
+        } else {
+            hiddenWeakCount++;
+        }
+
+        // 2. 机型独有差异化王牌（把主战场拉到我方最有底气的体验项）
+        const signatureMap = {
+            our_q70s: { label: '客厅氛围体验', ourVal: '全景RGB氛围背光', theirVal: '无独立氛围光', badge: '独家王牌', kind: 'exp' },
+            our_t70s: { label: '色彩控光技术', ourVal: '光色场同控算法', theirVal: '常规分区控光', badge: '底层优势', kind: 'exp' },
+            our_q10t: { label: '家居壁挂美学', ourVal: '六面纯平贴墙', theirVal: '常规机身结构', badge: '美学标杆', kind: 'exp' },
+            our_d6h:  { label: '内置声学配置', ourVal: '内置回音壁音响', theirVal: '常规扬声器', badge: '音画合一', kind: 'exp' },
+            our_z9s:  { label: '游戏低延迟', ourVal: '288Hz+VRR满血', theirVal: '常规观影定位', badge: '电竞专精', kind: 'exp' },
+            our_q8h:  { label: 'AI 语音交互', ourVal: '免遥控大模型声控', theirVal: '常规遥控语音', badge: '智控领先', kind: 'exp' },
+            our_r60p: { label: '超清画质引擎', ourVal: '真8K+AI超分', theirVal: '常规4K解析', badge: '解析越级', kind: 'exp' },
+            our_x7s:  { label: '客厅综合调校', ourVal: '精准控光均衡调校', theirVal: '单一参数取向', badge: '主力推荐', kind: 'exp' },
+            our_a6h:  { label: '入门越级配置', ourVal: '120Hz+AI画质引擎', theirVal: '同档高溢价', badge: '入门优选', kind: 'exp' }
+        };
+        const sigRow = signatureMap[ours.id] || (
+            ours.hl && ours.hl[0]
+                ? {
+                    label: '核心特色卖点',
+                    ourVal: ours.hl[0],
+                    theirVal: '常规同档配置',
+                    badge: '主推亮点',
+                    kind: 'exp'
+                }
+                : null
+        );
+
+        // 3. 按场景准备高转化且互不重叠的体验与服务维度
+        const expPool = [];
+        if (sceneKey === 'movie' || sceneKey === 'general') {
+            expPool.push({ label: '实机观影调校', ourVal: '影院级自然调校', theirVal: '偏纸面参数标定', badge: '观感胜出', kind: 'exp' });
+        }
+        if (sceneKey === 'sports' || sceneKey === 'gaming') {
+            expPool.push({ label: '动态流畅优化', ourVal: '高帧抗拖影调校', theirVal: '常规动态补偿', badge: '实机更稳', kind: 'exp' });
+        }
+        if (sceneKey === 'daily' || sceneKey === 'decor') {
+            expPool.push({ label: '客厅护眼舒适度', ourVal: '低反柔和久看不累', theirVal: '常规高亮观感', badge: '家庭首选', kind: 'exp' });
+        }
+        expPool.push(
+            { label: '售后与服务保障', ourVal: '本地网点直达响应', theirVal: '常规渠道售后', badge: '大件无忧', kind: 'exp' },
+            { label: '十年综合质价比', ourVal: '耐用稳健高质价比', theirVal: '溢价或选配成本高', badge: '更值入手', kind: 'exp' },
+            { label: '客厅护眼体验', ourVal: '舒适低反久看不累', theirVal: '常规高亮观感', badge: '全家适用', kind: 'exp' }
+        );
+
+        // 组装策略表：硬指标领先项 -> 机型专属王牌 -> 最多2项核心持平不输项 -> 体验与服务维度补齐至5行
+        const rows = [...hardLeadRows];
+        if (sigRow) rows.push(sigRow);
+
+        const usedLabels = new Set(rows.map(r => r.label));
+        let tieAdded = 0;
+        for (const tie of tieRows) {
+            if (rows.length >= 5 || tieAdded >= 2) break;
+            if (!usedLabels.has(tie.label)) {
+                rows.push(tie);
+                usedLabels.add(tie.label);
+                tieAdded++;
+            }
+        }
+        for (const exp of expPool) {
+            if (rows.length >= 5) break;
+            if (!usedLabels.has(exp.label)) {
+                rows.push(exp);
+                usedLabels.add(exp.label);
+            }
+        }
+
+        const finalRows = rows.slice(0, 6);
+        const leadCount = finalRows.filter(r => r.kind === 'lead' || r.kind === 'exp').length;
+
+        const strategyTip = hiddenWeakCount > 0
+            ? `已为你提炼我方 ${leadCount} 项核心主攻优势，现场请优先围绕以上亮点引导顾客看实机；若顾客问及其他纸面参数，可直接参考下方「常见犹豫点 · 金牌话术」顺势化解。`
+            : `我方在核心维度全面占优（共 ${leadCount} 项强势看点），建议直接带顾客站到客厅观影距离做实机演示，用“眼见为实”快速锁定成交。`;
+
+        return {
+            rows: finalRows,
+            leadCount,
+            hiddenWeakCount,
+            strategyTip
+        };
+    }
+
+    /**
      * 总入口：生成完整攻防策略
      */
     HXM.generateBattleStrategy = function (ours, theirs, sceneKey, kbItems) {
         const analysis = HXM.analyzeMatchup(ours, theirs);
         const wins = Object.values(analysis).filter(v => v.w === 'ours').length;
         const total = Object.keys(analysis).length;
+        const comparison = buildStrategicComparison(ours, theirs, analysis, sceneKey);
 
         return {
             ours,
@@ -311,6 +541,7 @@
             analysis,
             wins,
             total,
+            comparison,
             kbCount: (kbItems && kbItems.length) || 0,
             advantages: buildAdvantages(ours, theirs, analysis, sceneKey, kbItems),
             weaknesses: buildWeaknesses(ours, theirs, analysis),
@@ -320,32 +551,28 @@
     };
 
     /**
-     * 速查卡数据生成
+     * 速查卡数据生成（同样贯彻扬长避短策略：只呈现我方占优与差异化维度）
      */
     HXM.buildQuickCardData = function (ours, theirs, sceneLabel) {
         const analysis = HXM.analyzeMatchup(ours, theirs);
-        const wins = [];
-
-        if (ours.nit > theirs.nit) wins.push(`亮度 ${ours.nit} vs ${theirs.nit}尼特`);
-        if (ours.gv > theirs.gv) wins.push(`色域 ${ours.gamut} vs ${theirs.gamut}`);
-        if (ours.zones > theirs.zones) wins.push(`控光 ${HXM.formatZones(ours.zones)} vs ${HXM.formatZones(theirs.zones)}`);
-        if (ours.hz > theirs.hz) wins.push(`刷新率 ${ours.hz}Hz vs ${theirs.hz}Hz`);
-        if (ours.hn > theirs.hn) wins.push(`HDMI 2.1 ${ours.hn}个 vs ${theirs.hn}个`);
-        if (ours.priceFrom < theirs.priceFrom) wins.push(`价格省 ${HXM.formatPrice(theirs.priceFrom - ours.priceFrom)}`);
-        if (wins.length === 0) wins.push('参数接近，侧重实机观感与全周期售后引导');
+        const comparison = buildStrategicComparison(ours, theirs, analysis, 'general');
+        const wins = comparison.rows
+            .filter(r => r.kind === 'lead' || r.kind === 'exp')
+            .slice(0, 3)
+            .map(r => `${r.label}：${r.ourVal}（${r.badge}）`);
 
         const counters = [];
         if (theirs.nit > ours.nit) {
-            counters.push(`竞品标称亮度更高（${theirs.nit}尼特），应对：强调“我方 ${ours.nit} 尼特在日常客厅观影已十分充沛，盲目拉高亮度易刺眼且耗电，实际控光与调校更关键”。`);
+            counters.push(`若顾客问亮度：强调“我方 ${ours.nit} 尼特在日常客厅观影已十分充沛，盲目拉高亮度易刺眼且耗电，实际控光与调校更关键”。`);
         }
         if (theirs.gv > ours.gv) {
-            counters.push(`竞品色域标准标注更高（${theirs.gamut}），应对：强调“我方 ${ours.gamut} 已覆盖主流影视制作标准，色彩自然不过饱和才耐看”。`);
+            counters.push(`若顾客问色域：强调“我方 ${ours.gamut} 已覆盖主流影视制作标准，色彩自然不过饱和才耐看”。`);
         }
         if (theirs.zones > ours.zones) {
-            counters.push(`竞品分区更多，应对：强调“分区数只是基础，背光响应与光色算法调校才决定暗场是否通透”。`);
+            counters.push(`若顾客问分区数：强调“分区数只是基础，背光响应与光色算法调校才决定暗场是否通透”。`);
         }
         if (theirs.priceFrom < ours.priceFrom) {
-            counters.push(`竞品起售价略低，应对：用“十年使用成本分摊法”算每日差价，把焦点拉回整机品控与售后省心。`);
+            counters.push(`若顾客嫌贵：用“十年使用成本分摊法”算每日差价，把焦点拉回整机品控与售后省心。`);
         }
         if (counters.length === 0) {
             counters.push('该组对决我方多维领先，主动带顾客看样机实拍演示，直接用二选一法促单。');
@@ -356,6 +583,8 @@
             theirs,
             sceneLabel,
             analysis,
+            rows: comparison.rows.slice(0, 4),
+            leadCount: comparison.leadCount,
             wins,
             counters
         };

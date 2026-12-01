@@ -304,6 +304,31 @@
         };
     };
 
+    /** 默认品牌与界面文案配置（可由本地私有数据包无感覆盖，公开仓库保持中性） */
+    HXM.BRAND_CONFIG = {
+        mode: 'sample',
+        ourBrandName: '主推',
+        sloganPosition: '— 智能终端 AI 销售策略助手 —',
+        ourPlaceholderSub: '点击选择我方主推型号',
+        welcomeLine2: '虹小蜜助你高效成单',
+        disclaimer: '本工具为 AI 销售策略助手可交互前端原型，内置产品参数与销售方法论均为示例数据，仅供功能演示参考。',
+        accountSub: '虹小蜜 · AI 销售策略助手',
+        empLoginLabel: '工号登录',
+        empPlaceholder: '请输入演示工号（任意输入）',
+        searchPlaceholder: '搜索型号/尺寸/价格，或输入“Q70S对比E8S”...',
+        quickCardPresets: [
+            { ourId: 'our_q70s', theirId: 'comp_a_e8s', scene: '旗舰主战' },
+            { ourId: 'our_d6h', theirId: 'comp_c_espro', scene: '性价比之战' },
+            { ourId: 'our_q10t', theirId: 'comp_d_a10h', scene: '壁挂美学' }
+        ],
+        briefMatchups: [
+            { ourId: 'our_q70s', theirId: 'comp_a_e8s', title: 'Q70S Pro vs 品牌A E8S', tip: '亮度3倍领先 ›', color: 'var(--green)' },
+            { ourId: 'our_d6h', theirId: 'comp_c_espro', title: 'D6H Mini vs 品牌C ES Pro', tip: '价格更低+回音壁 ›', color: 'var(--green)' },
+            { ourId: 'our_x7s', theirId: 'comp_b_t7k', title: 'X7S vs 品牌B T7K Pro', tip: '势均力敌·主攻体验 ›', color: 'var(--orange)' }
+        ],
+        briefQuoteAuthor: '资深门店顾问 · 实战经验分享'
+    };
+
     /** 工具函数 */
     HXM.escapeHtml = function (str) {
         return String(str == null ? '' : str)
@@ -317,6 +342,84 @@
     HXM.getProductById = function (id) {
         return HXM.PRODUCTS.find(p => p.id === id) || null;
     };
+
+    /**
+     * 按选定尺寸解析精准规格（若该型号配置了 variants，则返回对应尺寸的价格/分区/亮度）
+     */
+    HXM.resolveProductForSize = function (prod, size) {
+        if (!prod) return null;
+        const chosenSize = (size && prod.sizes && prod.sizes.includes(size)) ? size : null;
+        const variant = chosenSize && prod.variants ? prod.variants[chosenSize] : null;
+        if (!variant) {
+            return { ...prod, activeSize: chosenSize || (prod.sizes && prod.sizes[0]) || '' };
+        }
+        return {
+            ...prod,
+            activeSize: chosenSize,
+            priceFrom: variant.price != null ? variant.price : prod.priceFrom,
+            zones: variant.zones != null ? variant.zones : prod.zones,
+            nit: variant.nit != null ? variant.nit : prod.nit,
+            hz: variant.hz != null ? variant.hz : prod.hz
+        };
+    };
+
+    /**
+     * 规范化外部注入的产品对象，确保缺省字段不会导致渲染异常
+     */
+    HXM.normalizeProduct = function (raw) {
+        const sizes = Array.isArray(raw.sizes) && raw.sizes.length > 0
+            ? raw.sizes.map(s => String(s).trim().endsWith('"') ? String(s).trim() : String(s).trim() + '"')
+            : ['65"', '75"', '85"'];
+        const nit = Number(raw.nit) || 800;
+        const hz = Number(raw.hz) || 120;
+        const zones = Number(raw.zones) || 0;
+        const priceFrom = Number(raw.priceFrom) || 2999;
+        const gv = Number(raw.gv) || (parseInt(String(raw.gamut || '93'), 10) || 93);
+        const hn = Number(raw.hn) || 2;
+        return {
+            id: String(raw.id || ('p_' + Math.random().toString(36).slice(2, 9))),
+            brand: String(raw.brand || '其他').trim(),
+            brandEn: String(raw.brandEn || raw.brand || 'TV').trim().toUpperCase(),
+            name: String(raw.name || '未命名型号').trim(),
+            series: String(raw.series || '主流系列').trim(),
+            year: Number(raw.year) || 2025,
+            panel: String(raw.panel || 'MiniLED').trim(),
+            res: String(raw.res || '4K').trim(),
+            hz,
+            nit,
+            gamut: String(raw.gamut || '95% DCI-P3').trim(),
+            gv,
+            zones,
+            hdmi: String(raw.hdmi || (`HDMI 2.1 x${hn}`)).trim(),
+            hn,
+            sizes,
+            priceFrom,
+            variants: raw.variants && typeof raw.variants === 'object' ? raw.variants : null,
+            tags: Array.isArray(raw.tags) ? raw.tags : String(raw.tags || '').split(/[、,，|/]/).map(s => s.trim()).filter(Boolean),
+            hl: Array.isArray(raw.hl) ? raw.hl : String(raw.hl || '').split(/[、;；|]/).map(s => s.trim()).filter(Boolean),
+            side: raw.side === 'ours' ? 'ours' : 'theirs'
+        };
+    };
+
+    /**
+     * 供本地私有数据包（app/js/catalog.local.js）注册覆盖默认示例数据
+     */
+    HXM.registerCatalog = function (catalog) {
+        if (!catalog) return;
+        if (Array.isArray(catalog.products) && catalog.products.length > 0) {
+            HXM.BASE_PRODUCTS = catalog.products.map(HXM.normalizeProduct);
+            HXM.PRODUCTS = HXM.BASE_PRODUCTS.slice();
+        }
+        if (catalog.brandConfig && typeof catalog.brandConfig === 'object') {
+            Object.assign(HXM.BRAND_CONFIG, catalog.brandConfig);
+        }
+        if (Array.isArray(catalog.defaultReviews) && catalog.defaultReviews.length > 0) {
+            HXM.DEFAULT_REVIEWS = catalog.defaultReviews.slice();
+        }
+    };
+
+    // 保留默认基线副本，支持用户导入后随时恢复内置库
+    HXM.BASE_PRODUCTS = HXM.PRODUCTS.slice();
 
     HXM.formatPrice = function (n) {
         return '¥' + Number(n || 0).toLocaleString('zh-CN');

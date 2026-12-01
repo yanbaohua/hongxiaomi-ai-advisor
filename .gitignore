@@ -1,10 +1,13 @@
-# 仅推送纯净前端演示工程，以下本地目录与内部展示文件不入库
+# 仅推送纯净前端演示工程，以下本地目录与内部/私有数据文件不入库
 /assets/
+/data/
 /docs/
 /presentations/
 /app/qrcode/
 /app/value-desktop.html
 /app/ai-architecture.html
+/app/js/catalog.local.js
+/app/data/catalog.local.json
 
 # macOS & Office temp files
 .DS_Store
