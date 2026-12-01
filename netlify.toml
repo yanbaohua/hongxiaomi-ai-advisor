@@ -1,0 +1,44 @@
+# Netlify 静态持续部署配置（虹小蜜 · AI 销售策略助手）
+# 绑定 GitHub 仓库后，每次推送 main 分支将自动发布 app/ 脱敏公开目录
+
+[build]
+  publish = "app"
+  command = ""
+
+# 首页直接展示核心实战应用 demo.html（保留 /index.html 与 /value.html 可直接访问）
+[[redirects]]
+  from = "/"
+  to = "/demo.html"
+  status = 200
+  force = true
+
+# HTML 不强缓存，确保每次自动发版后腾讯云 EdgeOne 与浏览器能即时拉取最新版
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+# CSS / JS 短缓存并校验 ETag，兼顾加载速度与迭代更新时效
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=60, must-revalidate"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=60, must-revalidate"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"

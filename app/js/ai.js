@@ -205,8 +205,8 @@
             });
         } catch (err) {
             if (err.name === 'AbortError') return '';
-            // 如果直连遇到网络/CORS 问题且在 http 环境下，自动降级重试本地代理
-            if (!transport.viaProxy && location.protocol !== 'file:') {
+            // 如果直连遇到网络/CORS 问题且本地 server.py 代理在线，自动降级重试本地代理
+            if (!transport.viaProxy && serverProxyReady && location.protocol !== 'file:') {
                 const retryBody = { ...bodyObj, _apiKey: transport.apiKey, _baseUrl: transport.baseUrl };
                 resp = await fetch('/api/chat', {
                     method: 'POST',
