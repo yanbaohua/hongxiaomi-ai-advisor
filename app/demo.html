@@ -167,19 +167,89 @@
     </div>
 </div>
 
-<!-- ========== TAB: REVIEW ========== -->
+<!-- ========== TAB: REVIEW & AI COACH ========== -->
 <div class="tab-view" id="tabReview">
     <div class="page tab-page">
         <div class="glass">
             <div class="sec-hd">
                 <div class="sec-num review-ico">📝</div>
-                <div class="sec-label">实战复盘</div>
+                <div class="sec-label">实战复盘与模拟陪练</div>
             </div>
-            <div class="sec-desc">记录今天用了哪些话术与成交关键，持续沉淀自己的高胜率经验库。</div>
+            <div class="sec-desc">演练挑剔顾客对话拿评分，再把高胜率话术一键沉淀进自己的实战经验库。</div>
+            <div class="seg-tabs">
+                <button class="seg-tab active" id="subTabReview" type="button" onclick="switchReviewSubTab('review')">实战复盘</button>
+                <button class="seg-tab" id="subTabCoach" type="button" onclick="switchReviewSubTab('coach')">🎯 AI 顾客陪练</button>
+            </div>
         </div>
-        <div id="reviewList" class="review-list"></div>
-        <div class="gen-wrap">
-            <button class="gen-btn compact" type="button" onclick="openReviewModal()">+ 添加今日复盘</button>
+
+        <div id="reviewPanel">
+            <div id="reviewList" class="review-list"></div>
+            <div class="gen-wrap">
+                <button class="gen-btn compact" type="button" onclick="openReviewModal()">+ 添加今日复盘</button>
+            </div>
+        </div>
+
+        <div id="coachPanel" style="display:none;margin-top:14px">
+            <!-- Step 1: Persona & Matchup Setup -->
+            <div id="coachSetup">
+                <div class="glass">
+                    <div class="r-head">
+                        <div class="r-dot" style="background:var(--red)"></div>
+                        <div class="r-title">选择模拟对练场景</div>
+                        <span class="r-kb-pill" id="coachModeTag">离线剧本</span>
+                    </div>
+                    <div class="r-body">
+                        <div class="coach-match-bar" id="coachMatchBar"></div>
+                        <div class="form-label" style="margin-top:14px">挑一位难搞的模拟顾客</div>
+                        <div class="persona-grid" id="coachPersonaGrid"></div>
+                        <div class="gen-wrap" style="padding-bottom:0">
+                            <button class="gen-btn compact" type="button" onclick="startCoachSession()">🎯 开始 4 轮实战对练</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 2: Live Roleplay Arena -->
+            <div id="coachArena" style="display:none">
+                <div class="glass coach-arena-glass">
+                    <div class="coach-hud">
+                        <div class="coach-hud-top">
+                            <div class="coach-who">
+                                <span class="coach-ava" id="coachHudIcon">💰</span>
+                                <div>
+                                    <div class="coach-name" id="coachHudName">精明比价哥</div>
+                                    <div class="coach-sub" id="coachHudMatch">Q70S vs E8S</div>
+                                </div>
+                            </div>
+                            <div class="coach-hud-badges">
+                                <span class="coach-mood" id="coachMoodBadge">保持观望</span>
+                                <span class="coach-turn" id="coachTurnBadge">第 1/4 轮</span>
+                            </div>
+                        </div>
+                        <div class="intent-row">
+                            <span class="intent-lbl">顾客购买意愿</span>
+                            <div class="intent-track"><div class="intent-fill" id="coachIntentFill" style="width:32%"></div></div>
+                            <span class="intent-val" id="coachIntentVal">32%</span>
+                        </div>
+                    </div>
+
+                    <div class="coach-chat-log" id="coachChatLog"></div>
+
+                    <div class="coach-quick-tools">
+                        <button type="button" class="act-btn" id="coachHintBtn" onclick="requestCoachHint()">💡 偷看教练提示</button>
+                        <button type="button" class="act-btn" id="coachEndBtn" onclick="finishCoachSession()">📊 提前结束并打分</button>
+                        <button type="button" class="act-btn" onclick="resetCoachToSetup()">退出重选</button>
+                    </div>
+
+                    <div class="coach-input-bar">
+                        <input type="text" class="ai-followup-input" id="coachReplyInput" placeholder="输入你作为导购的现场回应话术...">
+                        <button type="button" class="ai-followup-btn" id="coachSendBtn" style="background:var(--red)" onclick="sendCoachReply()">发送</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 3: 4D Evaluation Report -->
+            <div id="coachReport" style="display:none;margin-top:12px"></div>
         </div>
     </div>
 </div>
@@ -413,6 +483,7 @@
 <script src="js/importer.js"></script>
 <script src="js/strategy.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/coach.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

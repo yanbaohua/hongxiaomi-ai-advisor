@@ -33,7 +33,21 @@
         aiMessages: [],
         aiLatestText: '',
         aiStreaming: false,
-        aiTempStyle: 'consultant'
+        aiTempStyle: 'consultant',
+        reviewSubTab: 'review',
+        coach: {
+            personaId: 'bargainer',
+            maxTurns: 4,
+            turn: 0,
+            intent: 32,
+            mood: '保持观望',
+            active: false,
+            busy: false,
+            strategyData: null,
+            messages: [],
+            transcript: [],
+            lastReport: null
+        }
     };
 
     const PRICE_BUCKETS = [
@@ -1069,7 +1083,10 @@
             </div>
         </div></div>`;
 
-        h += '<div class="reset-wrap"><button class="reset-btn" type="button" onclick="resetAll()">重新选择</button></div>';
+        h += `<div class="reset-wrap"><div class="reset-actions">
+            <button class="coach-jump-btn" type="button" onclick="jumpToCoach()">🎯 用这组机型模拟实战陪练</button>
+            <button class="reset-btn" type="button" onclick="resetAll()">重新选择</button>
+        </div></div>`;
         h += '</div>';
 
         const resultEl = document.getElementById('result');
@@ -1446,7 +1463,8 @@
         } else if (name === 'Brief') {
             generateBrief();
         } else if (name === 'Review') {
-            renderReviewList();
+            if (state.reviewSubTab === 'coach') renderCoachSetup();
+            else renderReviewList();
         }
     }
 
@@ -1707,6 +1725,398 @@
         showToast('已删除该条复盘');
     }
 
+    /* ========== AI CUSTOMER COACH (ROLEPLAY) ========== */
+    function switchReviewSubTab(sub) {
+        state.reviewSubTab = sub;
+        document.getElementById('subTabReview').classList.toggle('active', sub === 'review');
+        document.getElementById('subTabCoach').classList.toggle('active', sub === 'coach');
+        document.getElementById('reviewPanel').style.display = sub === 'review' ? '' : 'none';
+        document.getElementById('coachPanel').style.display = sub === 'coach' ? '' : 'none';
+        if (sub === 'coach') renderCoachSetup();
+        else renderReviewList();
+    }
+
+    function jumpToCoach() {
+        state.reviewSubTab = 'coach';
+        const reviewTab = document.querySelector('.tab-item[data-tab="Review"]');
+        switchTab('Review', reviewTab);
+        switchReviewSubTab('coach');
+        resetCoachToSetup();
+    }
+
+    function resolveCoachMatchup() {
+        const presets = (HXM.BRAND_CONFIG && HXM.BRAND_CONFIG.quickCardPresets) || [];
+        let ourProd = state.ourKey ? HXM.getProductById(state.ourKey) : null;
+        let theirProd = state.theirKey ? HXM.getProductById(state.theirKey) : null;
+
+        if (!ourProd) {
+            ourProd = (presets[0] && HXM.getProductById(presets[0].ourId))
+                || HXM.PRODUCTS.find(p => p.side === 'ours');
+        }
+        if (!theirProd) {
+            theirProd = (presets[0] && HXM.getProductById(presets[0].theirId))
+                || HXM.PRODUCTS.find(p => p.side === 'theirs');
+        }
+        const commonSize = state.selectedSize
+            || (ourProd && theirProd && ourProd.sizes.find(s => theirProd.sizes.includes(s)))
+            || (ourProd && ourProd.sizes[0])
+            || '75"';
+
+        return {
+            ours: HXM.resolveProductForSize(ourProd, commonSize),
+            theirs: HXM.resolveProductForSize(theirProd, commonSize),
+            size: commonSize
+        };
+    }
+
+    function renderCoachSetup() {
+        if (!HXM.Coach) return;
+        const m = resolveCoachMatchup();
+        const aiOn = HXM.AI && HXM.AI.isReady();
+        const tagEl = document.getElementById('coachModeTag');
+        if (tagEl) {
+            tagEl.textContent = aiOn ? `${HXM.AI.loadConfig().model} 真人级陪练` : '离线剧本演练';
+        }
+
+        const barEl = document.getElementById('coachMatchBar');
+        if (barEl && m.ours && m.theirs) {
+            barEl.innerHTML = `
+                <div>
+                    <div class="coach-match-txt">${HXM.escapeHtml(m.ours.brand)} ${HXM.escapeHtml(m.ours.name)} vs ${HXM.escapeHtml(m.theirs.brand)} ${HXM.escapeHtml(m.theirs.name)}</div>
+                    <div class="coach-match-sub">当前演练尺寸 ${HXM.escapeHtml(m.size)} · 我方 ${HXM.formatPrice(m.ours.priceFrom)} vs 竞品 ${HXM.formatPrice(m.theirs.priceFrom)}</div>
+                </div>
+                <button type="button" class="qcard-jump" onclick="switchTab('Home', document.querySelector('.tab-item[data-tab=Home]'))">换机型 ›</button>
+            `;
+        }
+
+        const gridEl = document.getElementById('coachPersonaGrid');
+        if (gridEl) {
+            gridEl.innerHTML = HXM.COACH_PERSONAS.map(p => `
+                <div class="persona-card ${state.coach.personaId === p.id ? 'active' : ''}" onclick="selectCoachPersona('${p.id}')">
+                    <div class="persona-top">
+                        <span class="persona-ico">${p.icon}</span>
+                        <div>
+                            <div class="persona-name">${HXM.escapeHtml(p.name)}</div>
+                            <div class="persona-diff">${HXM.escapeHtml(p.difficulty)} · ${HXM.escapeHtml(p.tag)}</div>
+                        </div>
+                    </div>
+                    <div class="persona-desc">${HXM.escapeHtml(p.summary)}</div>
+                </div>
+            `).join('');
+        }
+    }
+
+    function selectCoachPersona(id) {
+        state.coach.personaId = id;
+        renderCoachSetup();
+    }
+
+    function resetCoachToSetup() {
+        if (HXM.AI) HXM.AI.abortOngoing();
+        state.coach.active = false;
+        state.coach.busy = false;
+        document.getElementById('coachSetup').style.display = '';
+        document.getElementById('coachArena').style.display = 'none';
+        document.getElementById('coachReport').style.display = 'none';
+        document.getElementById('coachReport').innerHTML = '';
+        renderCoachSetup();
+    }
+
+    function updateCoachHud() {
+        const c = state.coach;
+        const p = HXM.Coach.getPersonaById(c.personaId);
+        document.getElementById('coachHudIcon').textContent = p.icon;
+        document.getElementById('coachHudName').textContent = p.name;
+        if (c.strategyData) {
+            const o = c.strategyData.ours;
+            const t = c.strategyData.theirs;
+            document.getElementById('coachHudMatch').textContent = `${o.name} vs ${t.brand} ${t.name}`;
+        }
+        document.getElementById('coachMoodBadge').textContent = c.mood;
+        document.getElementById('coachTurnBadge').textContent = `第 ${Math.min(c.turn + 1, c.maxTurns)}/${c.maxTurns} 轮`;
+        document.getElementById('coachIntentFill').style.width = `${c.intent}%`;
+        document.getElementById('coachIntentVal').textContent = `${c.intent}%`;
+    }
+
+    function appendCoachBubble(role, text, delta) {
+        const log = document.getElementById('coachChatLog');
+        if (!log) return null;
+        const row = document.createElement('div');
+        row.className = `chat-row ${role}`;
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble';
+        bubble.textContent = text;
+        row.appendChild(bubble);
+
+        if (typeof delta === 'number' && delta !== 0) {
+            const dEl = document.createElement('div');
+            dEl.className = `chat-delta ${delta > 0 ? 'up' : 'down'}`;
+            dEl.textContent = delta > 0 ? `购买意愿 +${delta}%` : `购买意愿 ${delta}%`;
+            row.appendChild(dEl);
+        }
+
+        log.appendChild(row);
+        log.scrollTop = log.scrollHeight;
+        return bubble;
+    }
+
+    function startCoachSession() {
+        if (!HXM.Coach) return;
+        const m = resolveCoachMatchup();
+        if (!m.ours || !m.theirs) {
+            showAlert('warning', '请先在首页选择对比机型');
+            return;
+        }
+        const persona = HXM.Coach.getPersonaById(state.coach.personaId);
+        const strategyData = HXM.generateBattleStrategy(m.ours, m.theirs, state.scene, state.kbItems);
+        const openingText = persona.opening(m.ours, m.theirs);
+
+        state.coach.strategyData = strategyData;
+        state.coach.turn = 0;
+        state.coach.intent = persona.initIntent;
+        state.coach.mood = '提出质疑';
+        state.coach.active = true;
+        state.coach.busy = false;
+        state.coach.lastReport = null;
+        state.coach.transcript = [{ role: 'customer', text: openingText }];
+        state.coach.messages = [
+            { role: 'system', content: HXM.Coach.buildCustomerSystemPrompt(persona, strategyData, state.coach.maxTurns) },
+            { role: 'assistant', content: `[[INTENT:+0|MOOD:提出质疑]]\n${openingText}` }
+        ];
+
+        document.getElementById('coachSetup').style.display = 'none';
+        document.getElementById('coachArena').style.display = '';
+        document.getElementById('coachReport').style.display = 'none';
+        document.getElementById('coachReport').innerHTML = '';
+        document.getElementById('coachChatLog').innerHTML = '';
+        document.getElementById('coachSendBtn').disabled = false;
+        document.getElementById('coachReplyInput').disabled = false;
+        document.getElementById('coachReplyInput').value = '';
+
+        updateCoachHud();
+        appendCoachBubble('customer', openingText);
+        setTimeout(() => document.getElementById('coachReplyInput').focus(), 200);
+    }
+
+    async function sendCoachReply() {
+        const c = state.coach;
+        if (!c.active || c.busy) return;
+        const inp = document.getElementById('coachReplyInput');
+        const text = (inp?.value || '').trim();
+        if (!text) return;
+
+        inp.value = '';
+        c.turn += 1;
+        c.transcript.push({ role: 'sales', text });
+        c.messages.push({ role: 'user', content: text });
+        appendCoachBubble('sales', text);
+
+        c.busy = true;
+        document.getElementById('coachSendBtn').disabled = true;
+
+        const persona = HXM.Coach.getPersonaById(c.personaId);
+        const aiOn = HXM.AI && HXM.AI.isReady();
+        const bubble = appendCoachBubble('customer', '顾客正在思考你的回应...');
+        const log = document.getElementById('coachChatLog');
+
+        let parsed = null;
+        if (aiOn) {
+            try {
+                const rawReply = await HXM.AI.streamChat(c.messages, {
+                    onChunk: (_, full) => {
+                        const tmp = HXM.Coach.parseCustomerDirective(full);
+                        bubble.textContent = tmp.cleanText || '顾客思考中...';
+                        log.scrollTop = log.scrollHeight;
+                    }
+                });
+                parsed = HXM.Coach.parseCustomerDirective(rawReply);
+                if (parsed.delta === null) {
+                    const fallback = HXM.Coach.generateOfflineCustomerReply(persona, c.strategyData, text, c.turn, c.maxTurns, c.intent);
+                    parsed.delta = fallback.delta;
+                    parsed.mood = parsed.mood || fallback.mood;
+                }
+                c.messages.push({ role: 'assistant', content: rawReply });
+            } catch (_) {
+                parsed = HXM.Coach.generateOfflineCustomerReply(persona, c.strategyData, text, c.turn, c.maxTurns, c.intent);
+            }
+        } else {
+            await new Promise(r => setTimeout(r, 420));
+            parsed = HXM.Coach.generateOfflineCustomerReply(persona, c.strategyData, text, c.turn, c.maxTurns, c.intent);
+        }
+
+        bubble.textContent = parsed.cleanText;
+        c.intent = Math.max(5, Math.min(100, c.intent + (parsed.delta || 0)));
+        if (parsed.mood) c.mood = parsed.mood;
+        c.transcript.push({ role: 'customer', text: parsed.cleanText });
+
+        if (parsed.delta && parsed.delta !== 0) {
+            const dEl = document.createElement('div');
+            dEl.className = `chat-delta ${parsed.delta > 0 ? 'up' : 'down'}`;
+            dEl.textContent = parsed.delta > 0 ? `购买意愿 +${parsed.delta}%` : `购买意愿 ${parsed.delta}%`;
+            bubble.parentElement.appendChild(dEl);
+        }
+
+        updateCoachHud();
+        log.scrollTop = log.scrollHeight;
+        c.busy = false;
+        document.getElementById('coachSendBtn').disabled = false;
+
+        if (c.turn >= c.maxTurns) {
+            await finishCoachSession();
+        }
+    }
+
+    async function requestCoachHint() {
+        const c = state.coach;
+        if (!c.active || c.busy) return;
+        const btn = document.getElementById('coachHintBtn');
+        const persona = HXM.Coach.getPersonaById(c.personaId);
+        const aiOn = HXM.AI && HXM.AI.isReady();
+
+        btn.disabled = true;
+        btn.textContent = '💡 教练提词中...';
+        const bubble = appendCoachBubble('hint', '💡 金牌教练正在为你生成破局提示...');
+
+        try {
+            if (aiOn) {
+                const msgs = HXM.Coach.buildHintPrompt(persona, c.strategyData, c.transcript);
+                const hint = await HXM.AI.streamChat(msgs, {
+                    onChunk: (_, full) => {
+                        bubble.textContent = '💡 教练提词：' + full;
+                        document.getElementById('coachChatLog').scrollTop = document.getElementById('coachChatLog').scrollHeight;
+                    }
+                });
+                if (hint) bubble.textContent = '💡 教练提词：' + hint;
+            } else {
+                await new Promise(r => setTimeout(r, 260));
+                bubble.textContent = '💡 教练提词：' + HXM.Coach.generateOfflineHint(persona, c.strategyData);
+            }
+        } catch (_) {
+            bubble.textContent = '💡 教练提词：' + HXM.Coach.generateOfflineHint(persona, c.strategyData);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '💡 偷看教练提示';
+            document.getElementById('coachChatLog').scrollTop = document.getElementById('coachChatLog').scrollHeight;
+        }
+    }
+
+    async function finishCoachSession() {
+        const c = state.coach;
+        if (!c.active || c.busy) return;
+        const salesCount = c.transcript.filter(m => m.role === 'sales').length;
+        if (salesCount === 0) {
+            showAlert('warning', '请至少先回复顾客 1 轮，教练才能为你生成四维点评战报。');
+            return;
+        }
+
+        c.active = false;
+        c.busy = true;
+        document.getElementById('coachSendBtn').disabled = true;
+        document.getElementById('coachReplyInput').disabled = true;
+
+        const reportEl = document.getElementById('coachReport');
+        reportEl.style.display = '';
+        reportEl.innerHTML = `
+            <div class="glass">
+                <div class="r-head"><div class="r-dot" style="background:var(--blue)"></div><div class="r-title">金牌培训师四维点评战报</div></div>
+                <div class="r-body" style="text-align:center;padding:24px 20px;color:var(--label3);font-size:13px">正在复盘本场对话，生成四维能力评分与示范话术...</div>
+            </div>`;
+        reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        const persona = HXM.Coach.getPersonaById(c.personaId);
+        const fallbackArgs = [persona, c.strategyData, c.transcript, c.intent];
+        let report;
+
+        if (HXM.AI && HXM.AI.isReady()) {
+            try {
+                const evalMsgs = HXM.Coach.buildEvaluationPrompt(persona, c.strategyData, c.transcript, c.intent);
+                const rawJson = await HXM.AI.streamChat(evalMsgs, {});
+                report = HXM.Coach.parseEvaluationJson(rawJson, fallbackArgs);
+            } catch (_) {
+                report = HXM.Coach.generateOfflineEvaluation(...fallbackArgs);
+            }
+        } else {
+            await new Promise(r => setTimeout(r, 450));
+            report = HXM.Coach.generateOfflineEvaluation(...fallbackArgs);
+        }
+
+        c.lastReport = report;
+        c.busy = false;
+
+        const dims = [
+            ['破冰共情力', report.dims.empathy || 70],
+            ['扬长避短力', report.dims.advantage || 70],
+            ['异议化解力', report.dims.objection || 70],
+            ['临门促单力', report.dims.closing || 70]
+        ];
+
+        reportEl.innerHTML = `
+        <div class="glass fade-up">
+            <div class="r-head">
+                <div class="r-dot" style="background:var(--red)"></div>
+                <div class="r-title">金牌培训师 · 四维点评战报</div>
+                <span class="r-win-pill">最终意愿 ${c.intent}%</span>
+            </div>
+            <div class="r-body">
+                <div class="report-hero">
+                    <div class="report-score-box">
+                        <div class="report-score-num">${Math.round(report.totalScore)}</div>
+                        <div class="report-score-unit">综合得分</div>
+                    </div>
+                    <div>
+                        <div class="report-grade">${HXM.escapeHtml(report.grade)}</div>
+                        <div class="report-summary">${HXM.escapeHtml(report.summary)}</div>
+                    </div>
+                </div>
+                <div class="dim-list">
+                    ${dims.map(([lbl, val]) => `
+                        <div class="dim-row">
+                            <span class="dim-lbl">${lbl}</span>
+                            <div class="dim-track"><div class="dim-bar" style="width:${Math.max(0, Math.min(100, val))}%"></div></div>
+                            <span class="dim-val">${Math.round(val)}</span>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="report-block good"><strong>🌟 本场亮点：</strong>${HXM.escapeHtml(report.highlight)}</div>
+                <div class="report-block warn"><strong>🎯 提分诊断：</strong>${HXM.escapeHtml(report.improve)}</div>
+                <div class="report-block model">
+                    <strong>📖 金牌示范原话：</strong>${HXM.escapeHtml(report.modelScript)}
+                    <div style="margin-top:8px;text-align:right">
+                        <button type="button" class="act-btn" data-copy="${HXM.escapeHtml(report.modelScript)}" onclick="copyScriptFromBtn(this)">复制示范话术</button>
+                    </div>
+                </div>
+                <div class="catalog-actions" style="margin-top:14px">
+                    <button type="button" class="catalog-act-btn primary" onclick="saveCoachReportToReview()">📝 一键沉淀到实战复盘</button>
+                    <button type="button" class="catalog-act-btn" onclick="startCoachSession()">🔄 再练一次</button>
+                    <button type="button" class="catalog-act-btn" onclick="resetCoachToSetup()">换个顾客</button>
+                </div>
+            </div>
+        </div>`;
+        reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function saveCoachReportToReview() {
+        const c = state.coach;
+        if (!c.lastReport || !c.strategyData) return;
+        const persona = HXM.Coach.getPersonaById(c.personaId);
+        const o = c.strategyData.ours;
+        const t = c.strategyData.theirs;
+        const r = c.lastReport;
+
+        const text = `【AI陪练 ${r.totalScore}分 · ${persona.name}】${o.name} vs ${t.brand} ${t.name}。提分要点：${r.improve} 金牌示范：${r.modelScript}`;
+        state.reviews.unshift({
+            id: 'rev_coach_' + Date.now(),
+            date: formatDate(new Date()),
+            result: r.totalScore >= 75 ? 'win' : 'lose',
+            script: text,
+            tag: 'AI陪练复盘'
+        });
+        saveJSON(STORAGE_KEYS.REVIEWS, state.reviews);
+        refreshBriefIfVisible();
+        switchReviewSubTab('review');
+        showToast('已沉淀到实战复盘列表');
+    }
+
     /* ========== TAB BAR SCROLL BEHAVIOR ========== */
     function bindScrollBehavior() {
         const tabBar = document.getElementById('tabBar');
@@ -1769,6 +2179,9 @@
         document.getElementById('empInput').addEventListener('keydown', e => {
             if (e.key === 'Enter') { e.preventDefault(); doLogin('emp'); }
         });
+        document.getElementById('coachReplyInput').addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); sendCoachReply(); }
+        });
 
         // 屏幕缩放或横竖屏切换时重新对齐果冻滑块
         const repositionIndicator = () => {
@@ -1795,7 +2208,9 @@
         handleKbFile, handleKbLink, delKbItem,
         switchTab, switchCardSubTab, regenerateQuickCards,
         toggleFavoriteByIndex, removeFavorite, copyScriptFromBtn,
-        openReviewModal, closeReviewModal, pickReviewResult, pickReviewTag, submitReviewEntry, deleteReviewEntry
+        openReviewModal, closeReviewModal, pickReviewResult, pickReviewTag, submitReviewEntry, deleteReviewEntry,
+        switchReviewSubTab, jumpToCoach, selectCoachPersona, startCoachSession, sendCoachReply,
+        requestCoachHint, finishCoachSession, resetCoachToSetup, saveCoachReportToReview
     });
 
     /* ========== BOOTSTRAP ========== */
