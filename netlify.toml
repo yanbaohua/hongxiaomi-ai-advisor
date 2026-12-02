@@ -5,6 +5,10 @@
   publish = "app"
   command = ""
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
 # 首页直接展示核心实战应用 demo.html（保留 /index.html 与 /value.html 可直接访问）
 [[redirects]]
   from = "/"

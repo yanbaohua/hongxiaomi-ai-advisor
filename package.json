@@ -1,0 +1,9 @@
+{
+  "name": "hongxiaomi-ai-advisor",
+  "version": "2.2.0",
+  "private": true,
+  "description": "虹小蜜 AI 销售策略助手 — 前端静态应用与 Netlify 云端用户统计函数",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}

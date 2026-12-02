@@ -58,6 +58,8 @@
     ];
 
     let smsTimer = null;
+    let localSmsChallenge = null; // { phone, code, expiresAt }
+    let pendingAuthAction = null;
     let welcomeTimer = null;
     let toastTimer = null;
     let kbProcessTimer = null;
@@ -649,7 +651,7 @@
     function syncAuthUI() {
         const loginBtn = document.getElementById('loginBtn');
         const avatarBtn = document.getElementById('avatarBtn');
-        if (state.user) {
+        if (isPhoneAuthenticated()) {
             loginBtn.style.display = 'none';
             avatarBtn.classList.add('show');
         } else {
@@ -658,26 +660,70 @@
         }
     }
 
-    function openLoginModal() {
-        document.getElementById('loginModal').classList.add('show');
-        syncBodyScrollLock();
+    function isPhoneAuthenticated() {
+        return Boolean(state.user && /^1[3-9]\d{9}$/.test(state.user.phone || ''));
     }
 
-    function closeLoginModal() {
+    function trackUserActivity(action, extra = {}) {
+        if (!isPhoneAuthenticated()) return;
+        if (location.protocol === 'file:') return;
+        const payload = {
+            phone: state.user.phone,
+            action,
+            matchup: extra.matchup || '',
+            detail: extra.detail || ''
+        };
+        try {
+            fetch('/api/users', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                keepalive: true
+            }).catch(() => {});
+        } catch (_) {}
+    }
+
+    function requirePhoneAuth(reasonText, onSuccess) {
+        if (isPhoneAuthenticated()) {
+            onSuccess();
+            return true;
+        }
+        pendingAuthAction = typeof onSuccess === 'function' ? onSuccess : null;
+        openLoginModal(reasonText);
+        return false;
+    }
+
+    function openLoginModal(reasonText) {
+        const sub = document.getElementById('loginSub');
+        if (sub) {
+            sub.textContent = (typeof reasonText === 'string' && reasonText)
+                ? reasonText
+                : '输入手机号获取本地随机验证码，首次验证自动注册';
+        }
+        document.getElementById('loginModal').classList.add('show');
+        syncBodyScrollLock();
+        setTimeout(() => {
+            const p = document.getElementById('phoneInput');
+            if (p && !p.value) p.focus();
+        }, 120);
+    }
+
+    function closeLoginModal(keepPending = false) {
         document.getElementById('loginModal').classList.remove('show');
+        if (!keepPending) pendingAuthAction = null;
         syncBodyScrollLock();
     }
 
     function openAccountModal() {
-        if (!state.user) {
+        if (!isPhoneAuthenticated()) {
             openLoginModal();
             return;
         }
         const meta = document.getElementById('accountMeta');
-        const modeText = state.user.type === 'phone' ? '手机号登录' : '工号登录';
         meta.innerHTML = `
-            <div class="account-row"><span>登录方式</span><span>${modeText}</span></div>
+            <div class="account-row"><span>账号类型</span><span>手机号快捷验证</span></div>
             <div class="account-row"><span>当前账号</span><span>${HXM.escapeHtml(state.user.account)}</span></div>
+            <div class="account-row"><span>已生成策略</span><span>${state.stats.generatedCount || 0} 次</span></div>
             <div class="account-row"><span>已收藏话术</span><span>${state.favorites.length} 条</span></div>
             <div class="account-row"><span>实战复盘数</span><span>${state.reviews.length} 条</span></div>
         `;
@@ -692,17 +738,17 @@
 
     function doLogout() {
         state.user = null;
+        localSmsChallenge = null;
         try { localStorage.removeItem(STORAGE_KEYS.USER); } catch (_) {}
+        const banner = document.getElementById('localCodeBanner');
+        if (banner) banner.classList.remove('show');
         syncAuthUI();
         closeAccountModal();
         showToast('已退出登录');
     }
 
-    function switchLoginTab(el, tab) {
-        el.parentElement.querySelectorAll('.login-tab').forEach(t => t.classList.remove('active'));
-        el.classList.add('active');
-        document.getElementById('loginPhone').classList.toggle('active', tab === 'phone');
-        document.getElementById('loginEmp').classList.toggle('active', tab === 'emp');
+    function switchLoginTab() {
+        // 保留空函数兼容
     }
 
     function clearSmsTimer() {
@@ -718,21 +764,42 @@
         }
     }
 
+    function generateRandomSixDigits() {
+        if (global.crypto && typeof global.crypto.getRandomValues === 'function') {
+            const arr = new Uint32Array(1);
+            global.crypto.getRandomValues(arr);
+            return String(100000 + (arr[0] % 900000));
+        }
+        return String(Math.floor(100000 + Math.random() * 900000));
+    }
+
     function sendSms() {
         const btn = document.getElementById('smsBtn');
         if (btn.disabled || smsTimer) return;
 
         const phone = document.getElementById('phoneInput').value.trim();
-        if (!/^1\d{10}$/.test(phone)) {
-            showAlert('phone', '请输入正确的11位手机号');
+        if (!/^1[3-9]\d{9}$/.test(phone)) {
+            showAlert('phone', '请输入正确的11位中国大陆手机号');
             return;
         }
+
+        const code = generateRandomSixDigits();
+        localSmsChallenge = {
+            phone,
+            code,
+            expiresAt: Date.now() + 5 * 60 * 1000
+        };
+
+        const valEl = document.getElementById('localCodeVal');
+        const banner = document.getElementById('localCodeBanner');
+        if (valEl) valEl.textContent = code;
+        if (banner) banner.classList.add('show');
 
         btn.disabled = true;
         btn.classList.add('disabled');
         let sec = 60;
         btn.textContent = sec + 's';
-        showToast('演示验证码已发送（输入任意4-6位数字即可）');
+        showToast(`本地随机验证码已生成：${code}`);
 
         smsTimer = setInterval(() => {
             sec--;
@@ -744,34 +811,67 @@
         }, 1000);
     }
 
-    function doLogin(type) {
-        if (type === 'phone') {
-            const phone = document.getElementById('phoneInput').value.trim();
-            const sms = document.getElementById('smsInput').value.trim();
-            if (!/^1\d{10}$/.test(phone)) {
-                showAlert('phone', '请输入正确的11位手机号');
-                return;
-            }
-            if (!sms || sms.length < 4) {
-                showAlert('key', '请输入至少4位短信验证码');
-                return;
-            }
-            clearSmsTimer();
-            const masked = phone.slice(0, 3) + '****' + phone.slice(7);
-            state.user = { type: 'phone', account: masked };
-        } else {
-            const emp = document.getElementById('empInput').value.trim();
-            if (!emp) {
-                showAlert('warning', '请输入公司员工号');
-                return;
-            }
-            state.user = { type: 'emp', account: emp };
+    function fillLocalCode() {
+        if (!localSmsChallenge) {
+            showToast('请先点击「获取验证码」');
+            return;
         }
+        const smsEl = document.getElementById('smsInput');
+        if (smsEl) {
+            smsEl.value = localSmsChallenge.code;
+            smsEl.focus();
+        }
+    }
+
+    function doLogin() {
+        const phone = document.getElementById('phoneInput').value.trim();
+        const sms = document.getElementById('smsInput').value.trim();
+        if (!/^1[3-9]\d{9}$/.test(phone)) {
+            showAlert('phone', '请输入正确的11位中国大陆手机号');
+            return;
+        }
+        if (!localSmsChallenge || localSmsChallenge.phone !== phone) {
+            showAlert('key', '请先为当前手机号点击「获取验证码」');
+            return;
+        }
+        if (Date.now() > localSmsChallenge.expiresAt) {
+            localSmsChallenge = null;
+            showAlert('warning', '本地验证码已过期，请重新获取');
+            return;
+        }
+        if (sms !== localSmsChallenge.code) {
+            showAlert('key', '验证码不正确，请核对上方本地验证码（或点「一键填入」）');
+            return;
+        }
+
+        clearSmsTimer();
+        localSmsChallenge = null;
+        const banner = document.getElementById('localCodeBanner');
+        if (banner) banner.classList.remove('show');
+        document.getElementById('smsInput').value = '';
+
+        const masked = phone.slice(0, 3) + '****' + phone.slice(7);
+        state.user = {
+            type: 'phone',
+            phone,
+            account: masked,
+            loggedInAt: new Date().toISOString()
+        };
 
         saveJSON(STORAGE_KEYS.USER, state.user);
         syncAuthUI();
-        closeLoginModal();
-        setTimeout(showWelcome, 180);
+        trackUserActivity('register');
+
+        const nextAction = pendingAuthAction;
+        pendingAuthAction = null;
+        closeLoginModal(false);
+
+        if (typeof nextAction === 'function') {
+            showToast(`验证成功（${masked}），正在为你继续...`);
+            setTimeout(() => nextAction(), 160);
+        } else {
+            setTimeout(showWelcome, 180);
+        }
     }
 
     /* ========== ALERT & WELCOME ========== */
@@ -880,6 +980,12 @@
             showAlert('warning', '请先选择我方产品和竞品型号，再生成攻防策略。');
             return;
         }
+        if (!requirePhoneAuth('填写手机号获取本地验证码，立即生成专属攻防策略', executeGenerate)) {
+            return;
+        }
+    }
+
+    function executeGenerate() {
         if (HXM.AI) HXM.AI.abortOngoing();
         // 规则底座 0.25s 秒出，零等待焦虑；开启大模型后在下方流式输出定制话术
         const ov = document.createElement('div');
@@ -893,6 +999,14 @@
             state.stats.generatedCount += 1;
             saveJSON(STORAGE_KEYS.STATS, state.stats);
             refreshBriefIfVisible();
+            const rawOurs = HXM.getProductById(state.ourKey);
+            const rawTheirs = HXM.getProductById(state.theirKey);
+            if (rawOurs && rawTheirs) {
+                const sz = state.selectedSize ? ` · ${state.selectedSize}` : '';
+                trackUserActivity('strategy', {
+                    matchup: `${rawOurs.brand} ${rawOurs.name} vs ${rawTheirs.brand} ${rawTheirs.name}${sz}`
+                });
+            }
         }, 260);
     }
 
@@ -1867,6 +1981,15 @@
             showAlert('warning', '请先在首页选择对比机型');
             return;
         }
+        if (!requirePhoneAuth('填写手机号获取本地验证码，立即开启 AI 顾客陪练', executeStartCoachSession)) {
+            return;
+        }
+    }
+
+    function executeStartCoachSession() {
+        if (!HXM.Coach) return;
+        const m = resolveCoachMatchup();
+        if (!m.ours || !m.theirs) return;
         const persona = HXM.Coach.getPersonaById(state.coach.personaId);
         const strategyData = HXM.generateBattleStrategy(m.ours, m.theirs, state.scene, state.kbItems);
         const openingText = persona.opening(m.ours, m.theirs);
@@ -1895,6 +2018,10 @@
 
         updateCoachHud();
         appendCoachBubble('customer', openingText);
+        trackUserActivity('coach', {
+            matchup: `${m.ours.brand} ${m.ours.name} vs ${m.theirs.brand} ${m.theirs.name}`,
+            detail: `人设：${persona.name}`
+        });
         setTimeout(() => document.getElementById('coachReplyInput').focus(), 200);
     }
 
@@ -2174,10 +2301,15 @@
             if (e.key === 'Enter') { e.preventDefault(); handleKbLink(); }
         });
         document.getElementById('smsInput').addEventListener('keydown', e => {
-            if (e.key === 'Enter') { e.preventDefault(); doLogin('phone'); }
+            if (e.key === 'Enter') { e.preventDefault(); doLogin(); }
         });
-        document.getElementById('empInput').addEventListener('keydown', e => {
-            if (e.key === 'Enter') { e.preventDefault(); doLogin('emp'); }
+        document.getElementById('phoneInput').addEventListener('input', () => {
+            if (localSmsChallenge && document.getElementById('phoneInput').value.trim() !== localSmsChallenge.phone) {
+                localSmsChallenge = null;
+                clearSmsTimer();
+                const banner = document.getElementById('localCodeBanner');
+                if (banner) banner.classList.remove('show');
+            }
         });
         document.getElementById('coachReplyInput').addEventListener('keydown', e => {
             if (e.key === 'Enter') { e.preventDefault(); sendCoachReply(); }
@@ -2202,7 +2334,7 @@
         fillCustomerPreset, regenerateAiDeep, copyAiLatest, favoriteAiLatest, sendQuickFollowup, sendAiFollowup,
         pickChip,
         openLoginModal, closeLoginModal, openAccountModal, closeAccountModal,
-        switchLoginTab, sendSms, doLogin, doLogout,
+        switchLoginTab, sendSms, fillLocalCode, doLogin, doLogout,
         showAlert, closeAlert, closeWelcome,
         generate, resetAll, jumpToBattle,
         handleKbFile, handleKbLink, delKbItem,

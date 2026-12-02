@@ -421,23 +421,23 @@
 <div class="login-overlay" id="loginModal">
     <div class="login-box">
         <button class="login-close" type="button" onclick="closeLoginModal()">✕</button>
-        <div class="login-title">登录虹小蜜</div>
-        <div class="login-sub">销售竞争策略，触手可及</div>
-        <div class="login-tabs">
-            <button type="button" class="login-tab active" onclick="switchLoginTab(this,'phone')">手机号登录</button>
-            <button type="button" class="login-tab" id="empTabBtn" onclick="switchLoginTab(this,'emp')">工号登录</button>
-        </div>
+        <div class="login-title">快速验证 · 开启虹小蜜</div>
+        <div class="login-sub" id="loginSub">输入手机号获取本地随机验证码，首次验证自动注册</div>
         <div class="login-form active" id="loginPhone">
-            <input class="login-input" id="phoneInput" type="tel" maxlength="11" placeholder="请输入11位手机号" inputmode="numeric">
+            <input class="login-input" id="phoneInput" type="tel" maxlength="11" placeholder="请输入11位手机号" inputmode="numeric" autocomplete="tel">
             <div class="login-sms-row">
-                <input class="login-input" id="smsInput" type="text" maxlength="6" placeholder="验证码（演示输入任意4位）" inputmode="numeric">
+                <input class="login-input" id="smsInput" type="text" maxlength="6" placeholder="请输入6位本地验证码" inputmode="numeric" autocomplete="one-time-code">
                 <button class="login-sms-btn" id="smsBtn" type="button" onclick="sendSms()">获取验证码</button>
             </div>
-            <button class="login-submit" type="button" onclick="doLogin('phone')">登录</button>
-        </div>
-        <div class="login-form" id="loginEmp">
-            <input class="login-input" id="empInput" type="text" placeholder="请输入演示工号（任意输入）">
-            <button class="login-submit" type="button" onclick="doLogin('emp')">登录</button>
+            <div class="local-code-banner" id="localCodeBanner">
+                <div class="local-code-left">
+                    <span class="local-code-tag">本地验证码</span>
+                    <strong class="local-code-val" id="localCodeVal">------</strong>
+                </div>
+                <button type="button" class="local-code-fill" onclick="fillLocalCode()">一键填入</button>
+            </div>
+            <button class="login-submit" id="loginSubmitBtn" type="button" onclick="doLogin('phone')">验证并进入</button>
+            <div class="login-tip">验证码由本机即时随机生成，免运营商短信通道；手机号仅用于区分体验账号</div>
         </div>
     </div>
 </div>
